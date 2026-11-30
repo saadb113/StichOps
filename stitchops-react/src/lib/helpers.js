@@ -1,10 +1,10 @@
-import { SYM, TODAY, BANK_COUNTRIES } from './constants';
+import { SYM, TODAY, BANK_COUNTRIES, karachiNow } from './constants';
 
 // Invoice Notification Date goes up to 31, which doesn't exist in every
 // month — a customer set to 31 (or 29/30 in February) is treated as due on
 // the LAST day of a shorter month, so the notification never silently skips
 // that month. Mirrors the backend's lib/dueDates.js clamping.
-export function isInvoiceNotificationDay(invoiceDay, date = new Date()) {
+export function isInvoiceNotificationDay(invoiceDay, date = karachiNow()) {
   if (!invoiceDay) return false;
   const daysInMonth = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
   const effectiveDay = Math.min(invoiceDay, daysInMonth);
@@ -117,8 +117,8 @@ export function rangeLengthDays(from, to) {
 }
 
 export function shiftRange(from, to, days) {
-  const f = new Date(from); f.setDate(f.getDate() - days);
-  const t = new Date(to); t.setDate(t.getDate() - days);
+  const f = new Date(from); f.setUTCDate(f.getUTCDate() - days);
+  const t = new Date(to); t.setUTCDate(t.getUTCDate() - days);
   return [f.toISOString().slice(0, 10), t.toISOString().slice(0, 10)];
 }
 

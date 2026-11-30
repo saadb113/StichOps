@@ -1,5 +1,6 @@
 const prisma = require('./prisma');
 const { broadcastNotification } = require('./sse');
+const { todayParts, startOfTodayInstant } = require('./date');
 
 // There's no cron/scheduler in this app, so payout-day and invoice-day
 // notifications are checked reactively — whenever the admin's notification
@@ -15,9 +16,9 @@ function checkDueDates() {
 }
 
 async function runCheck() {
-  const now = new Date();
-  const todayDay = now.getDate();
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  // Karachi calendar day (lib/date.js).
+  const { year, month, day: todayDay } = todayParts();
+  const startOfToday = startOfTodayInstant();
 
   const dueEmployees = await prisma.employee.findMany({ where: { payoutDay: todayDay } });
   for (const emp of dueEmployees) {
@@ -40,7 +41,7 @@ async function runCheck() {
   // month — a customer set to 31 (or 29/30 in February) is treated as due
   // on the LAST day of a shorter month, so the notification never silently
   // skips that month. Mirrors the frontend's lib/helpers.js clamping.
-  const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  const daysInMonth = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
   const dueCustomers = await prisma.customer.findMany({
     where: {
       OR: [

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import RangeCalendar, { toISO, parseISO } from './RangeCalendar';
+import { karachiToday } from '../../lib/constants';
 
 const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -10,8 +11,7 @@ function fmt(iso) {
 }
 
 function todayISO() {
-  const n = new Date();
-  return toISO(n.getFullYear(), n.getMonth(), n.getDate());
+  return karachiToday();
 }
 
 function startOfWeek(iso) {

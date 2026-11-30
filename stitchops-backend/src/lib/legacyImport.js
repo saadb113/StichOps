@@ -17,6 +17,7 @@ const prisma = require('./prisma');
 const { generateInvoicePrefix } = require('./invoiceNumber');
 const { generateSlipPrefix } = require('./slipNumber');
 const { getDefaultCurrency } = require('./currency');
+const { todayParts } = require('./date');
 const { promoteCustomersWithOrders } = require('./dataImport');
 
 const CURRENCIES = ['USD', 'GBP', 'AUD', 'EUR'];
@@ -344,7 +345,7 @@ async function buildPlan(buffer, options = {}) {
       : guessMapping(sheet.header);
     if (!year) {
       const cellYears = sheet.rows.slice(sheet.headerIdx + 1).map((r) => (typeof r[mapping.date] === 'number' && r[mapping.date] > 1000 ? fromSerial(r[mapping.date]).getUTCFullYear() : null)).filter(Boolean);
-      year = sheet.title.year || mostCommon(cellYears) || new Date().getUTCFullYear();
+      year = sheet.title.year || mostCommon(cellYears) || todayParts().year;
     }
     sheet.mapping = mapping;
     sheet.priceColumns = priceColumns;

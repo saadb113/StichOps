@@ -4,6 +4,7 @@ import { useUi } from '../../store/UiContext';
 import { fmt, nth, commissionAmt, convertToDefault, guessSlipPrefix, formatSlipNo } from '../../lib/helpers';
 import EditSlipOrdersModal from './EditSlipOrdersModal';
 import EmployeeFormModal from './EmployeeFormModal';
+import { karachiNow } from '../../lib/constants';
 
 let bonusIdSeq = 0;
 // A row is either a bonus (adds to the slip) or a deduction (subtracts);
@@ -23,9 +24,9 @@ function toDateStr(d) {
 // uses (lib/period.js), so what's shown here always matches what Approve
 // would actually submit.
 function computePeriods() {
-  const now = new Date();
-  const y = now.getUTCFullYear();
-  const m = now.getUTCMonth();
+  const now = karachiNow();
+  const y = now.getFullYear();
+  const m = now.getMonth();
   const prevPeriodEndDate = new Date(Date.UTC(y, m, 0));
   const prevPeriodStartDate = new Date(Date.UTC(y, m - 1, 1));
   return {

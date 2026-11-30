@@ -6,6 +6,7 @@ import { PencilIcon, DownloadIcon } from '../icons/Icon';
 import OrderFormModal from '../orders/OrderFormModal';
 import SelectBankAccountModal from './SelectBankAccountModal';
 import { downloadInvoicePdf } from '../../lib/invoicePdf';
+import { karachiNow } from '../../lib/constants';
 
 function InvoiceTabSales({ customer, orders }) {
   const completed = orders.filter((o) => o.status === 'Completed');
@@ -84,9 +85,10 @@ export default function InvoiceTab({ customer, orders }) {
     openModal(<OrderFormModal customerId={o.customerId} order={o} />, { variant: 'elegant' });
   }
 
-  const now = new Date();
-  const nextRunDate = new Date(now.getFullYear(), now.getMonth() + 1, 1);
-  const nextRunLabel = nextRunDate.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+  const now = karachiNow();
+  // UTC midnight so it stays the 1st when turned into 'YYYY-MM-DD' below.
+  const nextRunDate = new Date(Date.UTC(now.getFullYear(), now.getMonth() + 1, 1));
+  const nextRunLabel = nextRunDate.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 
   // Previewing what next month's auto-invoice will actually look like — so
   // the "covered month" derivation (helpers.coveredMonthLabel expects a

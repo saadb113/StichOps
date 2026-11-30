@@ -3,6 +3,7 @@ const { broadcastNotification } = require('./sse');
 const { invoiceInclude } = require('./includes');
 const { nextInvoiceNumberForCustomer } = require('./invoiceNumber');
 const { parseDateOnly, today } = require('./date');
+const { previousMonthPeriod } = require('./period');
 
 // There's no cron/scheduler in this app (see dueDates.js), so the monthly
 // invoice run is checked reactively too — whenever the admin's notification
@@ -19,9 +20,8 @@ function runMonthlyInvoicing() {
 }
 
 async function runCheck() {
-  const now = new Date();
-  const periodStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));
-  const periodEnd = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 0)); // last day of previous month
+  // Previous Karachi calendar month — the run fires at midnight Karachi time.
+  const { periodStart, periodEnd } = previousMonthPeriod();
 
   const counter = await prisma.counter.findUnique({ where: { id: 1 } });
   if (!counter) return;

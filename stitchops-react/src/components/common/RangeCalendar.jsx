@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { karachiToday } from '../../lib/constants';
 
 const WEEKDAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -19,7 +20,7 @@ function daysInMonth(y, m) { return new Date(y, m + 1, 0).getDate(); }
 export default function RangeCalendar({ from, to, onSelectDay, viewYear, viewMonth, onNavigate, today }) {
   const [hover, setHover] = useState(null);
 
-  const todayISO = today || toISO(new Date().getFullYear(), new Date().getMonth(), new Date().getDate());
+  const todayISO = today || karachiToday();
   const first = new Date(viewYear, viewMonth, 1);
   const startOffset = first.getDay();
   const total = daysInMonth(viewYear, viewMonth);

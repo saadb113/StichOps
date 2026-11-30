@@ -61,6 +61,18 @@ export function splitContact(contact) {
   if (match) return { code: match[1], num: match[2] };
   return { code: "+92", num: trimmed };
 }
-// Real "today", computed once when the app loads (backed by the server's real dates now, not a frozen demo date).
-export const TODAY = new Date().toISOString().slice(0, 10);
+// The business runs on Pakistan time: "today", "this month" and payout/
+// invoice days follow the Karachi calendar whatever the device's clock says.
+export const APP_TIME_ZONE = 'Asia/Karachi';
+// A Date whose local fields (getFullYear/getMonth/getDate/getHours) read the
+// current Karachi wall-clock time.
+export function karachiNow() {
+  return new Date(new Date().toLocaleString('en-US', { timeZone: APP_TIME_ZONE }));
+}
+// Today's Karachi date as 'YYYY-MM-DD'.
+export function karachiToday() {
+  return new Date().toLocaleDateString('en-CA', { timeZone: APP_TIME_ZONE });
+}
+// Real "today" (Karachi), computed once when the app loads.
+export const TODAY = karachiToday();
 export const ORDER_STATUSES = ["Pending", "Rush", "Completed", "On hold", "Cancelled"];

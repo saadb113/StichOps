@@ -4,6 +4,7 @@ import { useAppState } from '../../store/AppStateContext';
 import { useUi } from '../../store/UiContext';
 import OrderFormModal from '../orders/OrderFormModal';
 import CustomerFormModal from '../customers/CustomerFormModal';
+import { karachiNow } from '../../lib/constants';
 import {
   PeopleIcon, DocIcon, PersonIcon,
   PeopleIconActive, DocIconActive, PersonIconActive,
@@ -96,7 +97,7 @@ export default function Sidebar({ open, onNavigate }) {
   const [dismissedCards, setDismissedCards] = useState({});
   const dismissCard = (key) => setDismissedCards((d) => ({ ...d, [key]: true }));
 
-  const todayDate = new Date().getDate();
+  const todayDate = karachiNow().getDate();
   const payoutDueEmployees = employees.filter((e) => e.payoutDay === todayDate);
 
   function renderNavItem([path, label, Icon, ActiveIcon]) {

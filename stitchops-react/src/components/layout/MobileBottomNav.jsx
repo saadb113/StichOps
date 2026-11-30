@@ -1,5 +1,6 @@
 import { NavLink } from 'react-router-dom';
 import { useAppState } from '../../store/AppStateContext';
+import { karachiNow } from '../../lib/constants';
 
 const DashboardIconImg = '/icons/dashboard-icon.svg';
 const DashboardIconActiveImg = '/icons/dashboard-icon-active.svg';
@@ -54,7 +55,7 @@ export default function MobileBottomNav({ menuOpen, onToggleMenu }) {
 
   const badges = { '/orders': pendingOrderCount };
 
-  const todayDate = new Date().getDate();
+  const todayDate = karachiNow().getDate();
   // Customers lives under "More" on phones, so new customers light up that tab.
   const hasAttention = isAdmin && (
     newCustomerCount > 0

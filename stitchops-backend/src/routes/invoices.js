@@ -6,6 +6,7 @@ const { serializeInvoice } = require('../lib/serialize');
 const { invoiceInclude } = require('../lib/includes');
 const { sendMail } = require('../lib/mailer');
 const { listInvoices } = require('../lib/listQueries');
+const { parseDateOnly, today } = require('../lib/date');
 
 const router = express.Router();
 
@@ -37,7 +38,7 @@ router.patch('/:id/payment', requireAuth, requireAdmin, asyncHandler(async (req,
     if (method && !PAYMENT_METHODS.includes(method)) return res.status(400).json({ error: 'Invalid payment method.' });
     data = {
       paymentStatus: 'Completed',
-      paidDate: paidDate ? new Date(paidDate + 'T00:00:00.000Z') : new Date(),
+      paidDate: parseDateOnly(paidDate || today()),
       paymentMethod: method || null,
       paymentNote: note && String(note).trim() ? String(note).trim().slice(0, 500) : null
     };

@@ -202,26 +202,26 @@ async function listInvoices(query, { all = false } = {}) {
 // ---------- customers ----------
 // Customer activity, from the date of their latest order:
 //   Active   — an order within the last 15 days
-//   Dormant  — no order for a month (30 days) or more
-//   Inactive — in between (15–30 days since the last order)
-// A customer with no orders at all counts from when they were added, so a
-// brand-new customer isn't "Dormant" before they've had a chance to order.
+//   Dormant  — had orders, but the latest is over a month (30 days) old
+//   Inactive — everyone else: 15–30 days since the last order, or no orders
+//              yet (a new customer is never Dormant — they haven't stopped
+//              ordering, they just haven't started)
 const ACTIVE_DAYS = 15;
 const DORMANT_DAYS = 30;
 const activeWhere = () => ({ orders: { some: { date: { gte: daysAgo(ACTIVE_DAYS) } } } });
 const dormantWhere = () => and(
-  { NOT: { orders: { some: { date: { gte: daysAgo(DORMANT_DAYS) } } } } },
-  { OR: [{ orders: { some: {} } }, { createdAt: { lt: daysAgo(DORMANT_DAYS) } }] }
+  { orders: { some: {} } },
+  { NOT: { orders: { some: { date: { gte: daysAgo(DORMANT_DAYS) } } } } }
 );
 const inactiveWhere = () => and({ NOT: activeWhere() }, { NOT: dormantWhere() });
 
-// Same rule as the where-clauses above, for one customer. Takes the latest
-// order's date (or null) and when the customer was added.
-function customerActivity(lastOrderDate, createdAt) {
-  const since = Math.floor((parseDateOnly(today()) - parseDateOnly(toDateOnlyString(lastOrderDate || createdAt))) / DAY_MS);
-  if (lastOrderDate && since <= ACTIVE_DAYS) return 'Active';
-  if (since > DORMANT_DAYS) return 'Dormant';
-  return 'Inactive';
+// Same rule as the where-clauses above, for one customer. Takes the date of
+// their latest order, or null if they have none.
+function customerActivity(lastOrderDate) {
+  if (!lastOrderDate) return 'Inactive';
+  const since = Math.floor((parseDateOnly(today()) - parseDateOnly(toDateOnlyString(lastOrderDate))) / DAY_MS);
+  if (since <= ACTIVE_DAYS) return 'Active';
+  return since > DORMANT_DAYS ? 'Dormant' : 'Inactive';
 }
 
 // "Unassigned" (the sentinel the filter sends) = company-owned customers,
@@ -285,7 +285,7 @@ async function listCustomers(query, user, { all = false } = {}) {
 
   return {
     items: rows.map((c) => {
-      const activity = customerActivity(c.orders[0]?.date ?? null, c.createdAt);
+      const activity = customerActivity(c.orders[0]?.date ?? null);
       return { ...serializeCustomer(c), activity, active: activity === 'Active' };
     }),
     total: listTotal,

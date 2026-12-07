@@ -62,17 +62,16 @@ export function isActive(orders, cust, refDate = TODAY) {
   return diffDays <= 15;
 }
 
-// Active = ordered in the last 15 days; Dormant = nothing for over a month;
-// Inactive = in between. A customer with no orders counts from when they
-// were added. Mirrors the server's customerActivity() in lib/listQueries.js.
+// Active = ordered in the last 15 days; Dormant = had orders but the latest
+// is over a month old; Inactive = in between, or no orders yet (a new
+// customer is never Dormant). Mirrors the server's customerActivity() in
+// lib/listQueries.js.
 export function customerActivity(orders, cust, refDate = TODAY) {
   const os = ordersFor(orders, cust.id);
-  const ref = os.length ? os[0].date : String(cust.createdAt || '').slice(0, 10);
-  if (!ref) return 'Inactive';
-  const days = (new Date(refDate) - new Date(ref)) / 86400000;
-  if (os.length && days <= 15) return 'Active';
-  if (days > 30) return 'Dormant';
-  return 'Inactive';
+  if (!os.length) return 'Inactive';
+  const days = (new Date(refDate) - new Date(os[0].date)) / 86400000;
+  if (days <= 15) return 'Active';
+  return days > 30 ? 'Dormant' : 'Inactive';
 }
 
 export const activityBadgeClass = (activity) =>

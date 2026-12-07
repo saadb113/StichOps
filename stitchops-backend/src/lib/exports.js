@@ -76,22 +76,11 @@ async function exportInvoices(query) {
 // ---------- customers ----------
 async function exportCustomers(query, user) {
   const { items } = await listCustomers(query, user, { all: true });
-  const ids = items.map((c) => c.id);
-  const [orderStats, unpaid] = ids.length ? await Promise.all([
-    prisma.order.groupBy({ by: ['customerId'], where: { customerId: { in: ids } }, _count: { _all: true }, _max: { date: true } }),
-    prisma.invoice.groupBy({ by: ['customerId'], where: { customerId: { in: ids }, paymentStatus: { not: 'Completed' } }, _count: { _all: true } })
-  ]) : [[], []];
-  const orders = new Map(orderStats.map((r) => [r.customerId, r]));
-  const unpaidCount = new Map(unpaid.map((r) => [r.customerId, r._count._all]));
 
   const header = ['Customer ID', 'Company', 'Contact', 'Email', 'Phone', 'Country', 'Address', 'Currency', 'Customer Type', 'Status',
-    'Salesperson', 'Received Via', 'Total Orders', 'Last Order', 'Unpaid Invoices', 'Added On'];
-  const rows = items.map((c) => {
-    const o = orders.get(c.id);
-    return [c.customerCode || '', c.company, c.name, c.email || '', c.contact || '', c.country, c.address || '', c.currency, c.status,
-      c.active ? 'Active' : 'Inactive', c.salesperson || '', c.receivedEmail || '', o?._count._all || 0,
-      o?._max.date ? o._max.date : '', unpaidCount.get(c.id) || 0, c.createdAt ? new Date(c.createdAt) : ''];
-  });
+    'Salesperson', 'Notes'];
+  const rows = items.map((c) => [c.customerCode || '', c.company, c.name, c.email || '', c.contact || '', c.country, c.address || '', c.currency, c.status,
+    c.activity, c.salesperson || '', c.notes || '']);
   return toWorkbook('Customers', header, rows);
 }
 

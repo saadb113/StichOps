@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useAppState } from '../../store/AppStateContext';
 import { useUi } from '../../store/UiContext';
-import { fmt, ordersFor, isActive, customerOverdueInvoices, paymentBadge } from '../../lib/helpers';
+import { fmt, ordersFor, customerActivity, activityBadgeClass, customerOverdueInvoices, paymentBadge } from '../../lib/helpers';
 import OrderFormModal from '../orders/OrderFormModal';
 import CustomerFormModal from './CustomerFormModal';
 import ConfirmDeleteCustomerModal from './ConfirmDeleteCustomerModal';
@@ -54,7 +54,7 @@ function CustomerProfile() {
 
   const os = ordersFor(orders, c.id);
   const initials = c.company.split(' ').slice(0, 2).map((w) => w[0]).join('').toUpperCase();
-  const active = isActive(orders, c);
+  const activity = customerActivity(orders, c);
   const uninvoiced = os.filter((o) => !o.invoiced && o.status === 'Completed');
   const overdue = customerOverdueInvoices(invoices, c.id);
 
@@ -115,7 +115,7 @@ function CustomerProfile() {
           <div>
             <div className="elg-profile-name-row">
               <div className="elg-profile-name">{c.company}</div>
-              <span className={`elg-badge ${active ? 'elg-badge-active' : 'elg-badge-inactive'}`}>{active ? 'Active' : 'Inactive'}</span>
+              <span className={`elg-badge ${activityBadgeClass(activity)}`}>{activity}</span>
             </div>
             <div className="elg-profile-sub">{c.customerCode || '—'} &middot; {c.name} &middot; {c.email}</div>
           </div>

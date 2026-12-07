@@ -2574,6 +2574,12 @@ select::-ms-expand {
   color: #fff;
 }
 
+.elg-badge-dormant {
+  background: var(--elg-red-soft);
+  color: var(--elg-red-ink);
+  border: 1px solid var(--elg-red);
+}
+
 .elg-badge-inactive {
   background: var(--elg-page-bg);
   color: var(--elg-ink-3);

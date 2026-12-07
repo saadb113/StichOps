@@ -6,7 +6,7 @@
 const prisma = require('./prisma');
 const { orderInclude, invoiceInclude, customerInclude } = require('./includes');
 const { serializeOrder, serializeInvoice, serializeCustomer } = require('./serialize');
-const { parseDateOnly, today } = require('./date');
+const { parseDateOnly, toDateOnlyString, today } = require('./date');
 
 const DAY_MS = 86400000;
 const MAX_PAGE_SIZE = 100;
@@ -200,9 +200,34 @@ async function listInvoices(query, { all = false } = {}) {
 }
 
 // ---------- customers ----------
-// "Active" = has an order dated within the last 15 days (same as isActive()).
+// Customer activity, from the date of their latest order:
+//   Active   — an order within the last 15 days
+//   Dormant  — no order for a month (30 days) or more
+//   Inactive — in between (15–30 days since the last order)
+// A customer with no orders at all counts from when they were added, so a
+// brand-new customer isn't "Dormant" before they've had a chance to order.
 const ACTIVE_DAYS = 15;
+const DORMANT_DAYS = 30;
 const activeWhere = () => ({ orders: { some: { date: { gte: daysAgo(ACTIVE_DAYS) } } } });
+const dormantWhere = () => and(
+  { NOT: { orders: { some: { date: { gte: daysAgo(DORMANT_DAYS) } } } } },
+  { OR: [{ orders: { some: {} } }, { createdAt: { lt: daysAgo(DORMANT_DAYS) } }] }
+);
+const inactiveWhere = () => and({ NOT: activeWhere() }, { NOT: dormantWhere() });
+
+// Same rule as the where-clauses above, for one customer. Takes the latest
+// order's date (or null) and when the customer was added.
+function customerActivity(lastOrderDate, createdAt) {
+  const since = Math.floor((parseDateOnly(today()) - parseDateOnly(toDateOnlyString(lastOrderDate || createdAt))) / DAY_MS);
+  if (lastOrderDate && since <= ACTIVE_DAYS) return 'Active';
+  if (since > DORMANT_DAYS) return 'Dormant';
+  return 'Inactive';
+}
+
+// "Unassigned" (the sentinel the filter sends) = company-owned customers,
+// i.e. no salesperson.
+const UNASSIGNED = 'Unassigned';
+const salespersonWhere = (name) => (name === UNASSIGNED ? { salespersonId: null } : { salesperson: { name } });
 
 async function listCustomers(query, user, { all = false } = {}) {
   const { page, pageSize, skip } = paging(query, all);
@@ -214,7 +239,7 @@ async function listCustomers(query, user, { all = false } = {}) {
   const base = and(
     scope,
     ids ? { id: { in: ids } } : null,
-    salesperson ? { salesperson: { name: salesperson } } : null,
+    salesperson ? salespersonWhere(salesperson) : null,
     query.customerType ? { status: String(query.customerType) } : null,
     query.country ? { country: String(query.country) } : null,
     validDate(query.from) ? { createdAt: { gte: parseDateOnly(query.from) } } : null,
@@ -223,10 +248,11 @@ async function listCustomers(query, user, { all = false } = {}) {
 
   let statusWhere = null;
   if (query.status === 'Active') statusWhere = activeWhere();
+  if (query.status === 'Dormant') statusWhere = dormantWhere();
   if (query.status === 'Inactive') {
     const unpaidInvoice = { invoices: { some: { paymentStatus: { not: 'Completed' } } } };
     statusWhere = and(
-      { NOT: activeWhere() },
+      inactiveWhere(),
       query.paymentFilter === 'Unpaid' ? unpaidInvoice : null,
       query.paymentFilter === 'Paid' ? { NOT: unpaidInvoice } : null
     );
@@ -236,13 +262,14 @@ async function listCustomers(query, user, { all = false } = {}) {
   // Dropdown options come from the whole (scoped) customer list, not the
   // filtered one, so picking a filter never empties its own dropdown.
   // Everything runs in parallel — one database round trip.
-  const [total, active, freeTrial, countryRows, salespersonRows, salespersonCount, allCount, rows, listTotal] = await Promise.all([
+  const [total, active, dormant, freeTrial, countryRows, salespersonRows, salespersonCount, allCount, rows, listTotal] = await Promise.all([
     prisma.customer.count({ where: base }),
     prisma.customer.count({ where: and(base, activeWhere()) }),
+    prisma.customer.count({ where: and(base, dormantWhere()) }),
     prisma.customer.count({ where: and(base, { status: 'Free Trial' }) }),
     prisma.customer.findMany({ where: scope || {}, distinct: ['country'], select: { country: true }, orderBy: { country: 'asc' } }),
     prisma.customer.findMany({ where: and(scope, { salespersonId: { not: null } }), distinct: ['salespersonId'], select: { salesperson: { select: { name: true } } } }),
-    salesperson ? prisma.customer.count({ where: and(scope, { salesperson: { name: salesperson } }) }) : 0,
+    salesperson ? prisma.customer.count({ where: and(scope, salespersonWhere(salesperson)) }) : 0,
     // Unfiltered total for the page subtitle ("76 profiles listed").
     prisma.customer.count({ where: scope || {} }),
     prisma.customer.findMany({
@@ -250,14 +277,17 @@ async function listCustomers(query, user, { all = false } = {}) {
       orderBy: { id: 'asc' },
       skip,
       take: pageSize,
-      include: { ...customerInclude, orders: { where: { date: { gte: daysAgo(ACTIVE_DAYS) } }, select: { id: true }, take: 1 } }
+      include: { ...customerInclude, orders: { orderBy: { date: 'desc' }, select: { date: true }, take: 1 } }
     }),
     prisma.customer.count({ where })
   ]);
-  const stats = { total, active, inactive: total - active, freeTrial };
+  const stats = { total, active, dormant, inactive: total - active - dormant, freeTrial };
 
   return {
-    items: rows.map((c) => ({ ...serializeCustomer(c), active: c.orders.length > 0 })),
+    items: rows.map((c) => {
+      const activity = customerActivity(c.orders[0]?.date ?? null, c.createdAt);
+      return { ...serializeCustomer(c), activity, active: activity === 'Active' };
+    }),
     total: listTotal,
     page,
     pageSize,

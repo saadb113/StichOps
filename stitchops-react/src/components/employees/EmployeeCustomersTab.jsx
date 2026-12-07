@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAppState } from '../../store/AppStateContext';
 import { useUi } from '../../store/UiContext';
-import { isActive, matchesSearch } from '../../lib/helpers';
+import { customerActivity, activityBadgeClass, matchesSearch } from '../../lib/helpers';
 import CustomerFormModal from '../customers/CustomerFormModal';
 import RangeDateField from '../common/RangeDateField';
 import { PeopleIcon, PersonIcon, LocationIcon, UserPlusIcon } from '../icons/Icon';
@@ -35,11 +35,13 @@ export default function EmployeeCustomersTab({ employee }) {
   if (from) statsBase = statsBase.filter((c) => c.createdAt && c.createdAt.slice(0, 10) >= from);
   if (to) statsBase = statsBase.filter((c) => c.createdAt && c.createdAt.slice(0, 10) <= to);
 
-  const activeCount = statsBase.filter((c) => isActive(orders, c)).length;
-  const inactiveCount = statsBase.length - activeCount;
+  const activityOf = new Map(statsBase.map((c) => [c.id, customerActivity(orders, c)]));
+  const activeCount = statsBase.filter((c) => activityOf.get(c.id) === 'Active').length;
+  const dormantCount = statsBase.filter((c) => activityOf.get(c.id) === 'Dormant').length;
+  const inactiveCount = statsBase.length - activeCount - dormantCount;
   const freeTrialCount = statsBase.filter((c) => c.status === 'Free Trial').length;
 
-  const list = status ? statsBase.filter((c) => (isActive(orders, c) ? 'Active' : 'Inactive') === status) : statsBase;
+  const list = status ? statsBase.filter((c) => activityOf.get(c.id) === status) : statsBase;
 
   return (
     <div>
@@ -54,6 +56,7 @@ export default function EmployeeCustomersTab({ employee }) {
             <option value="">All Status</option>
             <option value="Active">Active</option>
             <option value="Inactive">Inactive</option>
+            <option value="Dormant">Dormant</option>
           </select>
           <select className="elg-select" value={country} onChange={(e) => setCountry(e.target.value)}>
             <option value="">All Countries</option>
@@ -95,7 +98,7 @@ export default function EmployeeCustomersTab({ employee }) {
       <div className="elg-mobile-cards">
         {list.length === 0 && <div className="elg-empty">No customers match these filters.</div>}
         {list.map((c) => {
-          const active = isActive(orders, c);
+          const activity = activityOf.get(c.id);
           return (
             <div key={c.id} className="elg-mobile-card clickable" onClick={() => navigate(`/customers/${c.id}`)}>
               <div className="elg-mobile-card-head">
@@ -103,7 +106,7 @@ export default function EmployeeCustomersTab({ employee }) {
                   <div className="elg-mobile-card-title">{c.company}</div>
                   <div className="elg-mobile-card-subtitle">{c.customerCode || '—'}</div>
                 </div>
-                <span className={`elg-badge ${active ? 'elg-badge-active' : 'elg-badge-inactive'}`}>{active ? 'Active' : 'Inactive'}</span>
+                <span className={`elg-badge ${activityBadgeClass(activity)}`}>{activity}</span>
               </div>
               <div className="elg-mobile-card-row"><PersonIcon width={14} height={14} />{c.name}</div>
               <div className="elg-mobile-card-row"><LocationIcon />{c.country}</div>
@@ -122,7 +125,7 @@ export default function EmployeeCustomersTab({ employee }) {
               <tr><td colSpan={6} className="elg-empty">No customers match these filters.</td></tr>
             )}
             {list.map((c) => {
-              const active = isActive(orders, c);
+              const activity = activityOf.get(c.id);
               return (
                 <tr className="clickable" key={c.id} onClick={() => navigate(`/customers/${c.id}`)}>
                   <td style={{ fontSize: 12.5 }}>{c.customerCode || '—'}</td>
@@ -130,7 +133,7 @@ export default function EmployeeCustomersTab({ employee }) {
                   <td>{c.name}</td>
                   <td>{c.country}</td>
                   <td>{c.currency}</td>
-                  <td><span className={`elg-badge ${active ? 'elg-badge-active' : 'elg-badge-inactive'}`}>{active ? 'Active' : 'Inactive'}</span></td>
+                  <td><span className={`elg-badge ${activityBadgeClass(activity)}`}>{activity}</span></td>
                 </tr>
               );
             })}

@@ -13,6 +13,8 @@ import { SkeletonMetricCards, SkeletonRows, SkeletonMobileCards } from '../commo
 import Pagination from '../common/Pagination';
 import { useServerList } from '../../lib/useServerList';
 import ExportButton from '../common/ExportButton';
+import { UNASSIGNED_SALESPERSON } from '../../lib/constants';
+import { activityBadgeClass } from '../../lib/helpers';
 
 function initialsFor(name) {
   return name.split(' ').filter((w) => /[a-z0-9]/i.test(w[0])).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
@@ -67,6 +69,7 @@ export default function CustomersList() {
   const allCount = extra.facets?.allCount ?? 0;
   const activeCount = stats?.active ?? 0;
   const inactiveCount = stats?.inactive ?? 0;
+  const dormantCount = stats?.dormant ?? 0;
   const freeTrialCount = stats?.freeTrial ?? 0;
   const statsTotal = stats?.total ?? 0;
 
@@ -107,6 +110,7 @@ export default function CustomersList() {
             <option value="">All Status</option>
             <option value="Active">Active</option>
             <option value="Inactive">Inactive</option>
+            <option value="Dormant">Dormant</option>
           </select>
           {status === 'Inactive' && (
             <select className="elg-select" value={paymentFilter} onChange={(e) => setPaymentFilter(e.target.value)}>
@@ -118,6 +122,7 @@ export default function CustomersList() {
           {isAdmin && (
             <select className="elg-select" value={salesperson} onChange={(e) => setSalesperson(e.target.value)}>
               <option value="">All Salespeople</option>
+              <option value={UNASSIGNED_SALESPERSON}>Unassigned</option>
               {salespeople.map((s) => <option key={s} value={s}>{s}</option>)}
             </select>
           )}
@@ -137,12 +142,12 @@ export default function CustomersList() {
             <MobileFilterModal
               title="Filter Customers"
               exportKind={isAdmin ? 'customers' : undefined}
-              exportFilters={{ search: search.trim(), country, from, to }}
+              exportFilters={{ search: search.trim(), customerType, status, country, from, to, salesperson, paymentFilter: status === 'Inactive' ? paymentFilter : '' }}
               fields={[
                 { key: 'customerType', label: 'Customer Type', allLabel: 'All Customer Types', options: [{ value: 'Free Trial', label: 'Free Trial' }, { value: 'Paid', label: 'Paid' }] },
-                { key: 'status', label: 'Status', allLabel: 'All Status', options: [{ value: 'Active', label: 'Active' }, { value: 'Inactive', label: 'Inactive' }] },
+                { key: 'status', label: 'Status', allLabel: 'All Status', options: [{ value: 'Active', label: 'Active' }, { value: 'Inactive', label: 'Inactive' }, { value: 'Dormant', label: 'Dormant' }] },
                 ...(status === 'Inactive' ? [{ key: 'paymentFilter', label: 'Payment', allLabel: 'All Payments', options: [{ value: 'Paid', label: 'Paid' }, { value: 'Unpaid', label: 'Unpaid' }] }] : []),
-                ...(isAdmin ? [{ key: 'salesperson', label: 'Salesperson', allLabel: 'All Salespeople', options: salespeople.map((s) => ({ value: s, label: s })) }] : [])
+                ...(isAdmin ? [{ key: 'salesperson', label: 'Salesperson', allLabel: 'All Salespeople', options: [{ value: UNASSIGNED_SALESPERSON, label: 'Unassigned' }, ...salespeople.map((s) => ({ value: s, label: s }))] }] : [])
               ]}
               values={{ customerType, status, paymentFilter, salesperson }}
               onApply={(v) => { setCustomerType(v.customerType); handleStatusChange(v.status); setPaymentFilter(v.status === 'Inactive' ? (v.paymentFilter || '') : ''); setSalesperson(v.salesperson || ''); }}
@@ -183,7 +188,7 @@ export default function CustomersList() {
         <div className="elg-metric-card">
           <div className="elg-metric-head"><span className="elg-metric-label">Inactive Customers</span><span className="elg-metric-icon"><img src="/images/inactive-customers.svg"   alt="" /></span></div>
           <div className="elg-metric-value">{inactiveCount}</div>
-          <div className="elg-metric-sub">Out of {statsTotal}</div>
+          <div className="elg-metric-sub">Plus {dormantCount} dormant</div>
         </div>
         <div className="elg-metric-card">
           <div className="elg-metric-head"><span className="elg-metric-label">Free Trial Customers</span><span className="elg-metric-icon"><img src="/images/free-trial-customers.svg"   alt="" /></span></div>
@@ -201,7 +206,7 @@ export default function CustomersList() {
           </div>
         )}
         {pager.pageItems.map((c) => {
-          const active = c.active;
+          const activity = c.activity;
           return (
             <div key={c.id} className="elg-mobile-card clickable" onClick={() => navigate(`${basePath}/${c.id}`)}>
               <div className="elg-mobile-card-head">
@@ -212,7 +217,7 @@ export default function CustomersList() {
                     <div className="elg-mobile-card-subtitle">{c.customerCode || '—'}</div>
                   </div>
                 </div>
-                <span className={`elg-badge ${active ? 'elg-badge-active' : 'elg-badge-inactive'}`}>{active ? 'Active' : 'Inactive'}</span>
+                <span className={`elg-badge ${activityBadgeClass(activity)}`}>{activity}</span>
               </div>
               <div className="elg-mobile-card-row"><PersonIcon width={14} height={14} />{c.name}</div>
               <div className="elg-mobile-card-row"><LocationIcon />{c.country}</div>
@@ -245,7 +250,7 @@ export default function CustomersList() {
               </td></tr>
             )}
             {pager.pageItems.map((c) => {
-              const active = c.active;
+              const activity = c.activity;
               return (
                 <tr className="clickable" key={c.id} onClick={() => navigate(`${basePath}/${c.id}`)}>
                   <td style={{ fontSize: 12.5 }}>{c.customerCode || '—'}</td>
@@ -255,7 +260,7 @@ export default function CustomersList() {
                   <td>{c.currency}</td>
                   <td><span className={`elg-badge ${customerTypeClass(c.status)}`}>{c.status}</span></td>
                   {isAdmin && <td>{c.salesperson || '—'}</td>}
-                  <td><span className={`elg-badge ${active ? 'elg-badge-active' : 'elg-badge-inactive'}`}>{active ? 'Active' : 'Inactive'}</span></td>
+                  <td><span className={`elg-badge ${activityBadgeClass(activity)}`}>{activity}</span></td>
                 </tr>
               );
             })}

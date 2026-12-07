@@ -62,6 +62,22 @@ export function isActive(orders, cust, refDate = TODAY) {
   return diffDays <= 15;
 }
 
+// Active = ordered in the last 15 days; Dormant = nothing for over a month;
+// Inactive = in between. A customer with no orders counts from when they
+// were added. Mirrors the server's customerActivity() in lib/listQueries.js.
+export function customerActivity(orders, cust, refDate = TODAY) {
+  const os = ordersFor(orders, cust.id);
+  const ref = os.length ? os[0].date : String(cust.createdAt || '').slice(0, 10);
+  if (!ref) return 'Inactive';
+  const days = (new Date(refDate) - new Date(ref)) / 86400000;
+  if (os.length && days <= 15) return 'Active';
+  if (days > 30) return 'Dormant';
+  return 'Inactive';
+}
+
+export const activityBadgeClass = (activity) =>
+  (activity === 'Active' ? 'elg-badge-active' : activity === 'Dormant' ? 'elg-badge-dormant' : 'elg-badge-inactive');
+
 export function commissionAmt(o) {
   return o.price * (o.commissionRate / 100);
 }

@@ -75,4 +75,7 @@ export function karachiToday() {
 }
 // Real "today" (Karachi), computed once when the app loads.
 export const TODAY = karachiToday();
+// Value the Customers salesperson filter sends for company-owned customers
+// (no salesperson). Must match UNASSIGNED in the backend's lib/listQueries.js.
+export const UNASSIGNED_SALESPERSON = "Unassigned";
 export const ORDER_STATUSES = ["Pending", "Rush", "Completed", "On hold", "Cancelled"];

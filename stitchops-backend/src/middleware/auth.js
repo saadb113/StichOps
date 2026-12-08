@@ -16,6 +16,14 @@ async function requireAuth(req, res, next) {
     const user = await prisma.user.findUnique({ where: { id: payload.sub } });
     if (!user) return res.status(401).json({ error: 'Not authenticated.' });
 
+    // Every password change/reset bumps the user's sessionVersion. A token
+    // issued before that bump no longer matches, so all older devices are
+    // logged out (tokens issued before this field existed count as version 0).
+    const tokenVersion = payload.sessionVersion ?? 0;
+    if (tokenVersion !== user.sessionVersion) {
+      return res.status(401).json({ error: 'Session expired — please log in again.' });
+    }
+
     req.user = user;
     next();
   } catch (err) {

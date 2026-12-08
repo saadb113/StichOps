@@ -160,6 +160,9 @@ model User {
   employee           Employee? @relation(fields: [employeeId], references: [id], onDelete: SetNull)
   mustChangePassword Boolean   @default(false)
   welcomed           Boolean   @default(false)
+  // Incremented on every password change/reset. Each JWT carries the version
+  // it was issued with, so bumping this logs out every other session/device.
+  sessionVersion     Int       @default(0)
 
   resetTokens PasswordResetToken[]
 

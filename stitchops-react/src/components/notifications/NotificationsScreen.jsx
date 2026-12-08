@@ -38,7 +38,7 @@ export default function NotificationsScreen() {
   // shared list's newest id) and refresh the page automatically.
   const [refreshKey, setRefreshKey] = useState(0);
 
-  const { items, total, initialLoading, refreshing, error, pager, extra } = useServerList(
+  const { items, initialLoading, refreshing, error, pager, extra } = useServerList(
     '/notifications',
     { filter: filter === 'all' ? '' : filter },
     {

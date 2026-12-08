@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAppState } from '../../store/AppStateContext';
+import { useUi } from '../../store/UiContext';
 import { EyeIcon, EyeOffIcon } from '../icons/Icon';
 
 export default function ChangePassword() {
   const { currentEmployee, submitNewPassword } = useAppState();
+  const { toast } = useUi();
   const navigate = useNavigate();
   const [pw, setPw] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -15,14 +17,21 @@ export default function ChangePassword() {
   async function handleSubmit() {
     if (pw.length < 6) { setError('Password must be at least 6 characters.'); return; }
     if (pw !== confirm) { setError('Passwords do not match.'); return; }
+    let result;
     try {
-      await submitNewPassword(pw);
+      result = await submitNewPassword(pw);
     } catch (e) {
       setError(e.message);
       return;
     }
     setError('');
-    navigate('/');
+    if (result && result.loggedOut) {
+      toast('Password updated — please log in again.');
+      navigate('/login', { replace: true });
+    } else {
+      toast('Password updated.');
+      navigate('/');
+    }
   }
 
   return (

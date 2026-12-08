@@ -196,6 +196,9 @@ export function AppStateProvider({ children }) {
       // may be newer than whatever this admin tab last fetched.
       if (notification.employeeId) refreshEmployees();
     });
+    // The admin's password was changed/reset somewhere — drop this session
+    // immediately, before its next API request would be rejected anyway.
+    es.addEventListener('logout', () => clearAll());
     return () => es.close();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAdmin]);
@@ -568,9 +571,15 @@ export function AppStateProvider({ children }) {
     } catch (e) {
       return { ok: false, error: e.message };
     }
+    // Only admin accounts are logged out everywhere (the server bumps their
+    // session version). Salespeople/designers keep their current session.
+    if (result && result.loggedOut) {
+      clearAll();
+      return { ok: true, loggedOut: true };
+    }
     setCurrentUser(result.user);
     setCurrentEmployee(result.employee);
-    return { ok: true };
+    return { ok: true, loggedOut: false };
   }
 
   // ---------- auth ----------
@@ -592,8 +601,13 @@ export function AppStateProvider({ children }) {
   }
   async function submitNewPassword(pw) {
     const result = await api.post('/auth/change-password', { password: pw });
+    if (result && result.loggedOut) {
+      clearAll();
+      return { loggedOut: true };
+    }
     setCurrentUser(result.user);
     setCurrentEmployee(result.employee);
+    return { loggedOut: false };
   }
   async function markWelcomed() {
     const result = await api.post('/auth/welcome');

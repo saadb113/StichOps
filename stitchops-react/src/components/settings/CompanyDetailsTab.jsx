@@ -65,7 +65,7 @@ export default function CompanyDetailsTab() {
     const res = await changePassword(currentPw, newPw);
     if (!res.ok) { toast(res.error); return; }
     setCurrentPw(''); setNewPw(''); setConfirmPw('');
-    toast('Password changed.');
+    toast('Password changed — all devices have been logged out. Please log in again.');
   }
 
   if (!company) {

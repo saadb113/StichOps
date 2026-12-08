@@ -19,7 +19,7 @@ router.get('/stream', requireAuth, requireAdmin, (req, res) => {
     Connection: 'keep-alive',
     'X-Accel-Buffering': 'no'
   });
-  addClient(res);
+  addClient(res, req.user.id);
   safeWrite(res, 'retry: 3000\n\n');
 
   let keepAlive = null;

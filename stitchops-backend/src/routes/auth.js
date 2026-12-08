@@ -9,7 +9,7 @@ const { COOKIE_NAME, signToken, cookieOptions } = require('../lib/jwt');
 const { serializeUser, serializeEmployee } = require('../lib/serialize');
 const { employeeInclude } = require('../lib/includes');
 const { loginSchema, changePasswordSchema, forgotPasswordSchema, adminRecoverySchema, resetPasswordSchema } = require('../schemas/auth');
-const { broadcastNotification } = require('../lib/sse');
+const { broadcastNotification, broadcastSessionInvalidated } = require('../lib/sse');
 const mailer = require('../lib/mailer');
 
 const RESET_TOKEN_TTL_MS = 60 * 60 * 1000; // 1 hour
@@ -31,7 +31,7 @@ router.post('/login', validateBody(loginSchema), asyncHandler(async (req, res) =
   if (!user || !(await comparePassword(password, user.passwordHash))) {
     return res.status(401).json({ error: 'Incorrect email or password.' });
   }
-  const token = signToken({ sub: user.id, role: user.role }, remember);
+  const token = signToken({ sub: user.id, role: user.role, sessionVersion: user.sessionVersion }, remember);
   res.cookie(COOKIE_NAME, token, cookieOptions(remember));
   res.json({ user: serializeUser(user), employee: await loadEmployeeFor(user) });
 }));
@@ -51,11 +51,18 @@ router.post('/change-password', requireAuth, validateBody(changePasswordSchema),
     if (!ok) return res.status(400).json({ error: 'Current password is incorrect.' });
   }
   const passwordHash = await hashPassword(req.body.password);
-  const user = await prisma.user.update({
-    where: { id: req.user.id },
-    data: { passwordHash, mustChangePassword: false }
-  });
-  res.json({ user: serializeUser(user), employee: await loadEmployeeFor(user) });
+  const isAdmin = req.user.role === 'ADMIN';
+  const data = { passwordHash, mustChangePassword: false };
+  // Only admin accounts get the "log out every session/device" behaviour.
+  // Salespeople/designers keep their current session after changing password.
+  if (isAdmin) data.sessionVersion = { increment: 1 };
+  const user = await prisma.user.update({ where: { id: req.user.id }, data });
+  if (!isAdmin) {
+    return res.json({ user: serializeUser(user), employee: await loadEmployeeFor(user) });
+  }
+  res.clearCookie(COOKIE_NAME, { httpOnly: true, sameSite: 'lax', secure: process.env.COOKIE_SECURE === 'true', path: '/' });
+  broadcastSessionInvalidated(user.id);
+  res.json({ ok: true, loggedOut: true });
 }));
 
 router.post('/welcome', requireAuth, asyncHandler(async (req, res) => {
@@ -128,7 +135,12 @@ router.post('/admin-recovery', validateBody(adminRecoverySchema), asyncHandler(a
   if (!user) return res.status(400).json({ error: 'No admin account found with that email.' });
 
   const passwordHash = await hashPassword(password);
-  await prisma.user.update({ where: { id: user.id }, data: { passwordHash, mustChangePassword: false } });
+  // Password changed → invalidate every old session/device for this admin.
+  await prisma.user.update({
+    where: { id: user.id },
+    data: { passwordHash, mustChangePassword: false, sessionVersion: { increment: 1 } }
+  });
+  broadcastSessionInvalidated(user.id);
   res.json({ ok: true });
 }));
 
@@ -140,10 +152,16 @@ router.post('/reset-password', validateBody(resetPasswordSchema), asyncHandler(a
     return res.status(400).json({ error: 'This reset link is invalid or has expired — request a new one.' });
   }
   const passwordHash = await hashPassword(password);
-  await prisma.$transaction([
-    prisma.user.update({ where: { id: record.userId }, data: { passwordHash, mustChangePassword: false } }),
-    prisma.passwordResetToken.update({ where: { id: record.id }, data: { usedAt: new Date() } })
-  ]);
+  const existing = await prisma.user.findUnique({ where: { id: record.userId } });
+  if (!existing) return res.status(400).json({ error: 'This reset link is invalid or has expired — request a new one.' });
+  const updatedUser = await prisma.$transaction(async (tx) => {
+    const data = { passwordHash, mustChangePassword: false };
+    if (existing.role === 'ADMIN') data.sessionVersion = { increment: 1 };
+    const user = await tx.user.update({ where: { id: existing.id }, data });
+    await tx.passwordResetToken.update({ where: { id: record.id }, data: { usedAt: new Date() } });
+    return user;
+  });
+  if (updatedUser.role === 'ADMIN') broadcastSessionInvalidated(updatedUser.id);
   res.json({ ok: true });
 }));
 

@@ -2,6 +2,8 @@ import { Fragment, useState } from 'react';
 import { useAppState } from '../../store/AppStateContext';
 import { fmt, ordersForEmployee, commissionAmt, convertToDefault } from '../../lib/helpers';
 import { SkeletonRows } from '../common/Skeleton';
+import RangeDateField from '../common/RangeDateField';
+import Pagination, { usePagination } from '../common/Pagination';
 
 function EarningsIcon({ active }) {
   const c = active ? '#fff' : '#737373';
@@ -32,6 +34,12 @@ function CurrentEarningsPanel({ emp, os }) {
   const earnCcy = (o) => (isSales ? o.currency : (o.productionCostCurrency || o.currency));
   const isPaid = (o) => (isSales ? o.commissionPaid : o.productionPaid);
 
+  // Calendar filter for the per-customer earnings table. The Next Slip
+  // Preview below deliberately stays on every unpaid completed order.
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const filteredOs = os.filter((o) => (!from || o.date >= from) && (!to || o.date <= to));
+
   const unpaidReady = os.filter((o) => !isPaid(o));
 
   let unpaidTotalCombined = 0;
@@ -43,37 +51,81 @@ function CurrentEarningsPanel({ emp, os }) {
   });
 
   const byCust = {};
-  os.forEach((o) => { if (!byCust[o.customerId]) byCust[o.customerId] = []; byCust[o.customerId].push(o); });
+  filteredOs.forEach((o) => { if (!byCust[o.customerId]) byCust[o.customerId] = []; byCust[o.customerId].push(o); });
+  const custEntries = Object.entries(byCust);
+  // Salespeople see one row per customer (with order count and invoice total);
+  // designers see one row per completed order, showing only their production.
+  const pagerItems = isSales ? custEntries : filteredOs;
+  const pager = usePagination(pagerItems, {
+    storageKey: isSales ? 'elg.pageSize.myEarnings' : 'elg.pageSize.myProduction',
+    resetKey: `${from}|${to}`
+  });
 
   return (
     <>
-      <div className="elg-panel elg-table-wrap" style={{ marginBottom: 20 }}>
-        <table className="elg-table">
-          <thead><tr><th>Customer</th><th>Orders</th><th>Invoice Total</th><th>{earningLabel}</th></tr></thead>
-          <tbody>
-            {dataLoading && Object.keys(byCust).length === 0 && <SkeletonRows cols={4} rows={4} />}
-            {!dataLoading && Object.keys(byCust).length === 0 && <tr><td colSpan={4} className="elg-empty">No completed orders in this view.</td></tr>}
-            {Object.entries(byCust).map(([custId, cOrders]) => {
-              const cust = getCustomer(Number(custId));
-              const totals = {}; let rate = isSales ? cOrders[0]?.commissionRate : null;
-              let earnTotal = 0; let earnUnknown = false;
-              cOrders.forEach((o) => {
-                totals[o.currency] = (totals[o.currency] || 0) + o.price;
-                const converted = convertToDefault(earnAmt(o), earnCcy(o), currencyRates, defaultCurrency);
-                if (converted == null) earnUnknown = true;
-                else earnTotal += converted;
-              });
-              return (
-                <tr key={custId}>
-                  <td>{cust ? cust.company : '—'}</td>
-                  <td>{cOrders.length}</td>
-                  <td>{Object.entries(totals).map(([cc, v]) => fmt(v, cc)).join(' + ')}</td>
-                  <td>{earnUnknown ? '—' : fmt(earnTotal, defaultCurrency)} {rate != null && <span className="elg-comm-pct">({rate}%)</span>}</td>
+      <div style={{
+        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+        gap: 12, flexWrap: 'wrap', marginBottom: 12
+      }}>
+        <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--elg-ink)' }}>
+          Completed orders <span style={{ fontWeight: 400, color: 'var(--elg-ink-3)' }}>({filteredOs.length})</span>
+        </div>
+        <RangeDateField
+          from={from}
+          to={to}
+          onChange={(r) => { setFrom(r.from); setTo(r.to); }}
+          align="right"
+        />
+      </div>
+
+      <div className="elg-panel" style={{ marginBottom: 20 }}>
+        <div className="elg-table-wrap">
+          <table className="elg-table">
+            <thead>
+              {isSales
+                ? <tr><th>Customer</th><th>Orders</th><th>Invoice Total</th><th>{earningLabel}</th></tr>
+                : <tr><th>Order</th><th>Production</th></tr>}
+            </thead>
+            <tbody>
+              {dataLoading && pagerItems.length === 0 && <SkeletonRows cols={isSales ? 4 : 2} rows={4} />}
+              {!dataLoading && pagerItems.length === 0 && (
+                <tr>
+                  <td colSpan={isSales ? 4 : 2} className="elg-empty">
+                    {from || to ? 'No completed orders in this date range.' : 'No completed orders in this view.'}
+                  </td>
                 </tr>
-              );
-            })}
-          </tbody>
-        </table>
+              )}
+              {isSales ? pager.pageItems.map(([custId, cOrders]) => {
+                const cust = getCustomer(Number(custId));
+                const totals = {}; const rate = cOrders[0]?.commissionRate;
+                let earnTotal = 0; let earnUnknown = false;
+                cOrders.forEach((o) => {
+                  totals[o.currency] = (totals[o.currency] || 0) + o.price;
+                  const converted = convertToDefault(earnAmt(o), earnCcy(o), currencyRates, defaultCurrency);
+                  if (converted == null) earnUnknown = true;
+                  else earnTotal += converted;
+                });
+                return (
+                  <tr key={custId}>
+                    <td>{cust ? cust.company : '—'}</td>
+                    <td>{cOrders.length}</td>
+                    <td>{Object.entries(totals).map(([cc, v]) => fmt(v, cc)).join(' + ')}</td>
+                    <td>{earnUnknown ? '—' : fmt(earnTotal, defaultCurrency)} {rate != null && <span className="elg-comm-pct">({rate}%)</span>}</td>
+                  </tr>
+                );
+              }) : pager.pageItems.map((o) => {
+                const converted = convertToDefault(earnAmt(o), earnCcy(o), currencyRates, defaultCurrency);
+                return (
+                  <tr key={o.id}>
+                    <td>{o.name}</td>
+                    <td>{converted == null ? '—' : fmt(converted, defaultCurrency)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        <Pagination pager={pager} label={isSales ? 'customers' : 'orders'} />
       </div>
 
       <div className="elg-panel">
@@ -99,9 +151,13 @@ function CurrentEarningsPanel({ emp, os }) {
 function SlipHistoryPanel({ emp }) {
   const { payslips, dataLoading } = useAppState();
   const [openSlipId, setOpenSlipId] = useState(null);
-  const slips = payslips.filter((s) => s.employeeId === emp.id).sort((a, b) => b.id - a.id);
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const allSlips = payslips.filter((s) => s.employeeId === emp.id).sort((a, b) => b.id - a.id);
+  const slips = allSlips.filter((s) => (!from || s.approvedDate >= from) && (!to || s.approvedDate <= to));
+  const pager = usePagination(slips, { storageKey: 'elg.pageSize.mySlipHistory', resetKey: `${from}|${to}` });
 
-  if (dataLoading && !slips.length) {
+  if (dataLoading && !allSlips.length) {
     return (
       <div className="elg-panel elg-table-wrap">
         <table className="elg-table">
@@ -112,7 +168,7 @@ function SlipHistoryPanel({ emp }) {
     );
   }
 
-  if (!slips.length) {
+  if (!allSlips.length) {
     return (
       <div className="elg-panel" style={{ padding: '40px 20px', textAlign: 'center' }}>
         <div style={{ fontSize: 15, fontWeight: 600, color: 'var(--elg-ink)', marginBottom: 4 }}>No slips yet</div>
@@ -122,41 +178,63 @@ function SlipHistoryPanel({ emp }) {
   }
 
   return (
-    <div className="elg-panel elg-table-wrap">
-      <table className="elg-table">
-        <thead><tr><th>Slip</th><th>Date</th><th>Total</th></tr></thead>
-        <tbody>
-          {slips.map((s) => {
-            const open = openSlipId === s.id;
-            return (
-              <Fragment key={s.id}>
-                <tr className="clickable" onClick={() => setOpenSlipId(open ? null : s.id)}>
-                  <td>{s.slipNo}</td>
-                  <td>{s.approvedDate}</td>
-                  <td>{fmt(s.total, s.currency)}</td>
-                </tr>
-                {open && (
-                  <tr>
-                    <td colSpan={3} style={{ padding: 0 }}>
-                      <div style={{ padding: '12px 16px 16px', borderRadius : "8px ",border: "1px solid #E8E8E8" }}>
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-                          <strong style={{ fontFamily: 'var(--elg-font-serif)', fontSize: 14, color: 'var(--elg-ink)' }}>{s.slipNo}</strong>
-                          <span style={{ fontSize: 12.5, color: 'var(--elg-ink-3)' }}>Approved on {s.approvedDate}</span>
-                        </div>
-                        <div className="elg-kv" style={{paddingTop : 10}}>
-                          <div className="elg-kv-row"><span className="k">Base Salary</span><span className="v">{fmt(s.baseSalary || 0, s.currency)}</span></div>
-                          <div className="elg-kv-row"><span className="k">Total Commission</span><span className="v">{fmt(s.commission != null ? s.commission : (s.total - (s.baseSalary || 0)), s.currency)}</span></div>
-                          <div className="elg-kv-row"><span className="k" style={{ fontWeight: 500, color: 'var(--elg-ink)', fontSize : 14 }}>Total</span><span className="v" style={{ fontWeight: 700 }}>{fmt(s.total, s.currency)}</span></div>
-                        </div>
-                      </div>
-                    </td>
-                  </tr>
-                )}
-              </Fragment>
-            );
-          })}
-        </tbody>
-      </table>
+    <div className="elg-panel">
+      <div style={{
+        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+        gap: 12, flexWrap: 'wrap', paddingBottom: 12, borderBottom: '1px solid var(--elg-line)', marginBottom: 4
+      }}>
+        <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--elg-ink)' }}>
+          Slip history <span style={{ fontWeight: 400, color: 'var(--elg-ink-3)' }}>({slips.length})</span>
+        </div>
+        <RangeDateField
+          from={from}
+          to={to}
+          onChange={(r) => { setFrom(r.from); setTo(r.to); }}
+          align="right"
+        />
+      </div>
+
+      {slips.length === 0 ? (
+        <div className="elg-empty" style={{ padding: '28px 16px' }}>No salary slips in this date range.</div>
+      ) : (<>
+        <div className="elg-table-wrap">
+          <table className="elg-table">
+            <thead><tr><th>Slip</th><th>Date</th><th>Total</th></tr></thead>
+            <tbody>
+              {pager.pageItems.map((s) => {
+                const open = openSlipId === s.id;
+                return (
+                  <Fragment key={s.id}>
+                    <tr className="clickable" onClick={() => setOpenSlipId(open ? null : s.id)}>
+                      <td>{s.slipNo}</td>
+                      <td>{s.approvedDate}</td>
+                      <td>{fmt(s.total, s.currency)}</td>
+                    </tr>
+                    {open && (
+                      <tr>
+                        <td colSpan={3} style={{ padding: 0 }}>
+                          <div style={{ padding: '12px 16px 16px', borderRadius : "8px ",border: "1px solid #E8E8E8" }}>
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+                              <strong style={{ fontFamily: 'var(--elg-font-serif)', fontSize: 14, color: 'var(--elg-ink)' }}>{s.slipNo}</strong>
+                              <span style={{ fontSize: 12.5, color: 'var(--elg-ink-3)' }}>Approved on {s.approvedDate}</span>
+                            </div>
+                            <div className="elg-kv" style={{paddingTop : 10}}>
+                              <div className="elg-kv-row"><span className="k">Base Salary</span><span className="v">{fmt(s.baseSalary || 0, s.currency)}</span></div>
+                              <div className="elg-kv-row"><span className="k">Total Commission</span><span className="v">{fmt(s.commission != null ? s.commission : (s.total - (s.baseSalary || 0)), s.currency)}</span></div>
+                              <div className="elg-kv-row"><span className="k" style={{ fontWeight: 500, color: 'var(--elg-ink)', fontSize : 14 }}>Total</span><span className="v" style={{ fontWeight: 700 }}>{fmt(s.total, s.currency)}</span></div>
+                            </div>
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        <Pagination pager={pager} label="salary slips" />
+      </>)}
     </div>
   );
 }

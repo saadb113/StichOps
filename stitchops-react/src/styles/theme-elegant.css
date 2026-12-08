@@ -3665,6 +3665,135 @@ select::-ms-expand {
   border: 1px solid var(--elg-line);
 }
 
+.elg-notif-list {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.elg-notif-panel-foot {
+  border-top: 1px solid var(--elg-line);
+  padding: 10px 14px;
+  text-align: center;
+  background: var(--elg-surface);
+  flex-shrink: 0;
+}
+
+.elg-notif-panel-foot button {
+  border: none;
+  background: none;
+  color: var(--elg-primary);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.elg-notif-panel-foot button:hover {
+  text-decoration: underline;
+}
+
+/* ---------- Full notification history page ---------- */
+.elg-notif-page {
+  padding: 0;
+  overflow: hidden;
+}
+
+.elg-notif-page-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--elg-line);
+}
+
+.elg-notif-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: none;
+  border-radius: 100px;
+  background: none;
+  color: var(--elg-ink-2);
+  font-family: var(--elg-font-sans);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.elg-notif-tab:hover {
+  background: var(--elg-page-bg);
+}
+
+.elg-notif-tab.active {
+  background: var(--elg-primary);
+  color: #fff;
+}
+
+.elg-notif-tab span {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: rgba(0, 0, 0, 0.08);
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+}
+
+.elg-notif-tab.active span {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.elg-notif-page-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.elg-notif-page-row {
+  padding: 14px 18px;
+}
+
+.elg-notif-page-row .elg-notif-message {
+  font-size: 13.5px;
+}
+
+.elg-notif-page-row .elg-notif-time {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.elg-notif-type {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  border-radius: 100px;
+  background: var(--elg-primary-soft);
+  color: var(--elg-primary);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+}
+
+.elg-notif-page-empty {
+  padding: 40px 20px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--elg-ink-3);
+}
+
+@media (max-width: 640px) {
+  .elg-notif-page-row {
+    padding: 12px 14px;
+  }
+
+  .elg-notif-abs-time {
+    display: none;
+  }
+}
+
 /* ---------- Searchable customer picker (Add Order) ---------- */
 .elg-customer-picker {
   position: relative;

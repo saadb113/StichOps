@@ -15,6 +15,7 @@ import EmployeesList from './components/employees/EmployeesList';
 import EmployeeProfile from './components/employees/EmployeeProfile';
 import Reports from './components/reports/Reports';
 import CompanySettings from './components/settings/CompanySettings';
+import NotificationsScreen from './components/notifications/NotificationsScreen';
 import ImportDataPage from './components/settings/ImportDataPage';
 import ImportAllPage from './components/settings/ImportAllPage';
 import MyPayslip from './components/sales/MyPayslip';
@@ -39,6 +40,7 @@ export default function App() {
         <Route path="employees" element={<RequireAdmin><EmployeesList /></RequireAdmin>} />
         <Route path="employees/:employeeId" element={<RequireAdmin><EmployeeProfile /></RequireAdmin>} />
         <Route path="reports" element={<RequireAdmin><Reports /></RequireAdmin>} />
+        <Route path="notifications" element={<RequireAdmin><NotificationsScreen /></RequireAdmin>} />
         <Route path="settings" element={<RequireAdmin><CompanySettings /></RequireAdmin>} />
         <Route path="settings/import/all" element={<RequireAdmin><ImportAllPage /></RequireAdmin>} />
         <Route path="settings/import/:model" element={<RequireAdmin><ImportDataPage /></RequireAdmin>} />

@@ -1,22 +1,10 @@
 import { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAppState } from '../../store/AppStateContext';
+import { timeAgo } from '../../lib/helpers';
+import NotificationAvatar from '../notifications/NotificationAvatar';
 import Avatar from '../common/Avatar';
 import { MenuIcon } from '../icons/Icon';
-
-function NotificationAvatar({ employee }) {
-  if (!employee) {
-    return <span className="elg-notif-avatar elg-notif-avatar-fallback" />;
-  }
-  const initials = employee.name.split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase();
-  return (
-    <Avatar
-      className="elg-notif-avatar elg-notif-avatar-initials"
-      src={employee.photo}
-      fallback={initials}
-    />
-  );
-}
 
 function currentGreeting() {
   const hStr = new Date().toLocaleString('en-US', { timeZone: 'Asia/Karachi', hour: 'numeric', hour12: false });
@@ -25,17 +13,6 @@ function currentGreeting() {
   if (h < 12) return 'Good Morning';
   if (h < 18) return 'Good Afternoon';
   return 'Good Evening';
-}
-
-function timeAgo(iso) {
-  const diffMs = Date.now() - new Date(iso).getTime();
-  const mins = Math.floor(diffMs / 60000);
-  if (mins < 1) return 'Just now';
-  if (mins < 60) return `${mins}m ago`;
-  const hours = Math.floor(mins / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  return `${days}d ago`;
 }
 
 export default function TopBar({ onToggleMenu }) {
@@ -110,6 +87,9 @@ export default function TopBar({ onToggleMenu }) {
               {unreadCount > 0 && (
                 <img src="/icons/notifications-icon-active.svg" alt="Notifications" />
               )}
+              {unreadCount > 0 && (
+                <span className="elg-notif-badge">{unreadCount > 9 ? '9+' : unreadCount}</span>
+              )}
             </button>
             {notifOpen && (
               <div className="elg-notif-panel">
@@ -137,6 +117,11 @@ export default function TopBar({ onToggleMenu }) {
                       {!n.read && <span className="elg-notif-dot" />}
                     </div>
                   ))}
+                </div>
+                <div className="elg-notif-panel-foot">
+                  <button onClick={() => { setNotifOpen(false); navigate('/notifications'); }}>
+                    See all notifications
+                  </button>
                 </div>
               </div>
             )}

@@ -188,7 +188,7 @@ export function AppStateProvider({ children }) {
     es.addEventListener('notification', (e) => {
       let notification;
       try { notification = JSON.parse(e.data); } catch { return; }
-      setNotifications((list) => (list.some((n) => n.id === notification.id) ? list : [notification, ...list].slice(0, 10)));
+      setNotifications((list) => (list.some((n) => n.id === notification.id) ? list : [notification, ...list].slice(0, 15)));
       if (notification.type === 'password_reset_request') refreshPasswordResetRequests();
       if (notification.type === 'new_customer') { refreshCustomers(); refreshNewCustomerCount().catch(() => {}); }
       if (notification.type === 'invoice_generated') { refreshInvoices(); refreshOrders(); }

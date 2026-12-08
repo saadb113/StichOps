@@ -47,10 +47,46 @@ async function runBackgroundChecks() {
   }
 }
 
+// The bell popup shows only the newest few — older ones live on the
+// /notifications page (fetched in pages below).
+const POPUP_LIMIT = 15;
+
 router.get('/', requireAuth, requireAdmin, asyncHandler(async (req, res) => {
+  // No ?page → the popup's "latest updates" list, same array shape as before.
+  if (!req.query.page) {
+    await runBackgroundChecks();
+    const notifications = await prisma.notification.findMany({ orderBy: { id: 'desc' }, take: POPUP_LIMIT });
+    return res.json(notifications);
+  }
+
+  // ?page → one page of the full history for the Notifications screen, plus
+  // per-filter counts so the All / Unread / Read tabs can show totals.
+  const page = Math.max(1, Number(req.query.page) || 1);
+  const pageSize = Math.min(100, Math.max(1, Number(req.query.pageSize) || 10));
+  const filter = String(req.query.filter || 'all');
+  const where = filter === 'unread' ? { read: false } : filter === 'read' ? { read: true } : {};
+
   await runBackgroundChecks();
-  const notifications = await prisma.notification.findMany({ orderBy: { id: 'desc' }, take: 10 });
-  res.json(notifications);
+
+  const [items, total, all, unread] = await Promise.all([
+    prisma.notification.findMany({
+      where,
+      orderBy: { id: 'desc' },
+      skip: (page - 1) * pageSize,
+      take: pageSize
+    }),
+    prisma.notification.count({ where }),
+    prisma.notification.count(),
+    prisma.notification.count({ where: { read: false } })
+  ]);
+
+  res.json({
+    items,
+    total,
+    page,
+    pageSize,
+    counts: { all, unread, read: all - unread }
+  });
 }));
 
 router.patch('/:id/read', requireAuth, requireAdmin, asyncHandler(async (req, res) => {
@@ -62,7 +98,7 @@ router.patch('/:id/read', requireAuth, requireAdmin, asyncHandler(async (req, re
 }));
 
 // Unread "a salesperson added a customer" notifications — drives the badge on
-// the Customers nav item (counted server-side: the bell only keeps the last 10).
+// the Customers nav item (counted server-side: the bell only keeps the last 15).
 router.get('/new-customers/count', requireAuth, requireAdmin, asyncHandler(async (req, res) => {
   const count = await prisma.notification.count({ where: { type: 'new_customer', read: false } });
   res.json({ count });

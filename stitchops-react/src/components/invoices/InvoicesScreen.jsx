@@ -28,7 +28,7 @@ function invoiceBadgeInfo(inv) {
 }
 
 export default function InvoicesScreen() {
-  const { listVersion, company, bankAccounts, currencyRates, togglePaymentStatus, sendInvoiceReminder, setInvoiceBankAccount } = useAppState();
+  const { listVersion, company, bankAccounts, currencyRates, togglePaymentStatus, setInvoiceBankAccount } = useAppState();
   const { openModal, toast } = useUi();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -102,16 +102,6 @@ export default function InvoicesScreen() {
     try {
       const next = await togglePaymentStatus(inv.id);
       toast('Payment marked as ' + next + '.');
-    } catch (e) {
-      toast(e.message);
-    }
-  }
-
-  async function handleRemind(inv) {
-    try {
-      await sendInvoiceReminder(inv.id);
-      const c = getCustomer(inv.customerId);
-      toast('Reminder for ' + inv.invoiceNo + ' sent to ' + (c?.email || 'the customer') + '.');
     } catch (e) {
       toast(e.message);
     }
@@ -281,9 +271,6 @@ export default function InvoicesScreen() {
                       <button onClick={() => { setOpenMenuId(null); openBankModal(i); }}>
                         Select Bank
                       </button>
-                      {i.paymentStatus !== 'Completed' && (
-                        <button onClick={() => { setOpenMenuId(null); handleRemind(i); }}>Send Reminder</button>
-                      )}
                     </div>
                   )}
                 </div>
@@ -332,9 +319,6 @@ export default function InvoicesScreen() {
                           <button onClick={() => { setOpenMenuId(null); openBankModal(i); }}>
                             Select Bank
                           </button>
-                          {i.paymentStatus !== 'Completed' && (
-                            <button onClick={() => { setOpenMenuId(null); handleRemind(i); }}>Send Reminder</button>
-                          )}
                         </div>
                       )}
                     </div>

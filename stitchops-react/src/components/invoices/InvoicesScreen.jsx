@@ -259,11 +259,11 @@ export default function InvoicesScreen() {
                   <div className="elg-mobile-card-subtitle">{i.invoiceNo}{i.version > 1 ? ` (v${i.version})` : ''}</div>
                 </div>
                 <div className="elg-row-actions" onClick={(ev) => ev.stopPropagation()}>
-                  <button className="elg-icon-sq" title="More" onClick={() => setOpenMenuId(openMenuId === i.id ? null : i.id)}><img src="/icons/filter-actions-dot-icon.svg" alt="More" /></button>
+                  <button className="elg-icon-sq" title="More" onClick={() => setOpenMenuId(openMenuId === i.id ? null : i.id)}><KebabIcon width={16} height={16} /></button>
                   {openMenuId === i.id && (
                     <div className="elg-row-menu">
                       <button onClick={() => { setOpenMenuId(null); openModal(<EditInvoiceOrdersModal invoiceId={i.id} customerId={i.customerId} />, { variant: 'elegant' }); }}>
-                        <img src="/icons/pencil-icon.svg" alt="Edit" width="14" height="14" /> Edit
+                        <PencilIcon width={14} height={14} /> Edit
                       </button>
                       <button onClick={() => { setOpenMenuId(null); handleDownload(i); }}>
                         <img src="/images/download-invoice.svg" alt="Download" width="14" height="14" /> Download
@@ -310,11 +310,11 @@ export default function InvoicesScreen() {
                   <td>
                     <div className="elg-row-actions">
                       <button className="elg-icon-sq" title="Download" onClick={() => handleDownload(i)}><img src="/images/download-invoice.svg"/></button>
-                      <button className="elg-icon-sq" title="More" onClick={() => setOpenMenuId(openMenuId === i.id ? null : i.id)}><img src="/icons/filter-actions-dot-icon.svg" alt="More" /></button>
+                      <button className="elg-icon-sq" title="More" onClick={() => setOpenMenuId(openMenuId === i.id ? null : i.id)}><KebabIcon width={16} height={16} /></button>
                       {openMenuId === i.id && (
                         <div className="elg-row-menu">
                           <button onClick={() => { setOpenMenuId(null); openModal(<EditInvoiceOrdersModal invoiceId={i.id} customerId={i.customerId} />, { variant: 'elegant' }); }}>
-                            <img src="/icons/pencil-icon.svg" alt="Edit" width="14" height="14" /> Edit
+                            <PencilIcon width={14} height={14} /> Edit
                           </button>
                           <button onClick={() => { setOpenMenuId(null); openBankModal(i); }}>
                             Select Bank

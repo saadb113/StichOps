@@ -28,6 +28,9 @@ export function AppStateProvider({ children }) {
   const [currencyRates, setCurrencyRates] = useState([]);
   const [passwordResetRequests, setPasswordResetRequests] = useState([]);
   const [notifications, setNotifications] = useState([]);
+  // Pending "new device wants to sign in" approvals shown to an admin with an
+  // open tab.
+  const [loginRequests, setLoginRequests] = useState([]);
   const [nextInvoiceNo, setNextInvoiceNo] = useState(null);
   const [nextCustomerCode, setNextCustomerCode] = useState(null);
 
@@ -59,6 +62,9 @@ export function AppStateProvider({ children }) {
   const refreshCurrencyRates = async () => setCurrencyRates(await api.get('/currency-rates'));
   const refreshPasswordResetRequests = async () => setPasswordResetRequests(await api.get('/password-reset-requests'));
   const refreshNotifications = async () => setNotifications(await api.get('/notifications'));
+  const refreshLoginRequests = async () => {
+    try { setLoginRequests(await api.get('/auth/login-requests')); } catch { /* ignore */ }
+  };
   // Unread "salesperson added a customer" notifications — the Customers nav badge.
   const [newCustomerCount, setNewCustomerCount] = useState(0);
   const refreshNewCustomerCount = async () => setNewCustomerCount((await api.get('/notifications/new-customers/count')).count);
@@ -126,6 +132,7 @@ export function AppStateProvider({ children }) {
         refreshBankAccounts(),
         refreshPasswordResetRequests(),
         refreshNotifications(),
+        refreshLoginRequests(),
         refreshNewCustomerCount(),
         refreshMeta()
       );
@@ -141,6 +148,7 @@ export function AppStateProvider({ children }) {
     setEmployees([]); setDesigners([]); setEmployeeCategories([]); setCompanyEmails([]);
     setCompany(null); setBankAccounts([]); setCurrencyRates([]);
     setPasswordResetRequests([]); setNotifications([]); setNewCustomerCount(0);
+    setLoginRequests([]);
     setNextInvoiceNo(null); setNextCustomerCode(null);
   }
 
@@ -199,6 +207,21 @@ export function AppStateProvider({ children }) {
     // The admin's password was changed/reset somewhere — drop this session
     // immediately, before its next API request would be rejected anyway.
     es.addEventListener('logout', () => clearAll());
+    // A different device is trying to sign in as this admin: show an
+    // approve/deny prompt in this tab.
+    es.addEventListener('login-request', (e) => {
+      let request;
+      try { request = JSON.parse(e.data); } catch { return; }
+      setLoginRequests((list) => (list.some((r) => r.id === request.id) ? list : [...list, request]));
+    });
+    es.addEventListener('login-request-resolved', (e) => {
+      let request;
+      try { request = JSON.parse(e.data); } catch { return; }
+      setLoginRequests((list) => list.filter((r) => r.id !== request.id));
+    });
+    // Re-sync on every (re)connect in case a request arrived while the stream
+    // was down.
+    es.addEventListener('open', () => { refreshLoginRequests(); });
     return () => es.close();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAdmin]);
@@ -563,6 +586,50 @@ export function AppStateProvider({ children }) {
     return api.get(`/currency-rates/${currency}/market`);
   }
 
+  // ---------- new-device login approval ----------
+  async function approveLoginRequest(id) {
+    try {
+      await api.post(`/auth/login-requests/${id}/approve`);
+      setLoginRequests((list) => list.filter((r) => r.id !== id));
+      return { ok: true };
+    } catch (e) {
+      if (e.status === 404) setLoginRequests((list) => list.filter((r) => r.id !== id));
+      return { ok: false, error: e.message };
+    }
+  }
+  async function denyLoginRequest(id) {
+    try {
+      await api.post(`/auth/login-requests/${id}/deny`);
+      setLoginRequests((list) => list.filter((r) => r.id !== id));
+      return { ok: true };
+    } catch (e) {
+      if (e.status === 404) setLoginRequests((list) => list.filter((r) => r.id !== id));
+      return { ok: false, error: e.message };
+    }
+  }
+  async function cancelLoginRequest(token) {
+    try { await api.post(`/auth/login-request/${encodeURIComponent(token)}/cancel`); } catch { /* ignore */ }
+  }
+  async function checkLoginApproval(token) {
+    try {
+      return await api.get(`/auth/login-request/${encodeURIComponent(token)}`);
+    } catch (e) {
+      return { status: e.status === 404 ? 'invalid' : 'pending', error: e.message };
+    }
+  }
+  async function completeApprovedLogin(token) {
+    let result;
+    try {
+      result = await api.post(`/auth/login-request/${encodeURIComponent(token)}/complete`);
+    } catch (e) {
+      return { ok: false, error: e.message };
+    }
+    setCurrentUser(result.user);
+    setCurrentEmployee(result.employee);
+    loadCollectionsFor(result.user.role).catch(() => {});
+    return { ok: true };
+  }
+
   // ---------- self-service password change ----------
   async function changePassword(currentPassword, newPassword) {
     let result;
@@ -589,6 +656,15 @@ export function AppStateProvider({ children }) {
       result = await api.post('/auth/login', { email, password, remember });
     } catch (e) {
       return { ok: false, error: e.message };
+    }
+    if (result && result.requiresApproval) {
+      return {
+        ok: true,
+        requiresApproval: true,
+        requestToken: result.requestToken,
+        expiresAt: result.expiresAt,
+        device: result.device
+      };
     }
     setCurrentUser(result.user);
     setCurrentEmployee(result.employee);
@@ -651,9 +727,11 @@ export function AppStateProvider({ children }) {
     customers, orders, invoices, payslips, employees, designers, employeeCategories,
     company, companyEmails, bankAccounts, currencyRates, nextInvoiceNo, nextCustomerCode, passwordResetRequests,
     notifications,
+    loginRequests,
     currentUser, isAdmin, isSalesperson, isEmployee, currentEmployee,
     // lookups
     getCustomer, getEmployee, refreshCustomers, refreshOrders, refreshInvoices, refreshEmployees,
+    refreshLoginRequests,
     // mutators
     addCustomer, updateCustomer, setCustomerStatus, deleteCustomer,
     addOrder, updateOrder, deleteOrder, softDeleteOrder, setOrderStatus, addComment,
@@ -667,7 +745,8 @@ export function AppStateProvider({ children }) {
     addCurrencyRate, updateCurrencyRate, deleteCurrencyRate, fetchMarketRate,
     markNotificationRead, markAllNotificationsRead, newCustomerCount, markNewCustomersSeen,
     exportSystemData, exportAllSystemData, importSystemData, previewImport, importAllSystemData,
-    attemptLogin, logout, submitNewPassword, markWelcomed, submitForgotPassword, submitAdminRecovery, submitResetPassword, changePassword
+    attemptLogin, logout, submitNewPassword, markWelcomed, submitForgotPassword, submitAdminRecovery, submitResetPassword, changePassword,
+    approveLoginRequest, denyLoginRequest, cancelLoginRequest, checkLoginApproval, completeApprovedLogin
   };
 
   return <AppStateContext.Provider value={value}>{children}</AppStateContext.Provider>;

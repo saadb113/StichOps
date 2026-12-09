@@ -1,11 +1,11 @@
-import { Fragment, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { useAppState } from '../../store/AppStateContext';
 import { useUi } from '../../store/UiContext';
 import { fmt, convertToDefault, formatDate } from '../../lib/helpers';
 import { ORDER_STATUSES } from '../../lib/constants';
 import OrderFormModal from '../orders/OrderFormModal';
 import ConfirmDeleteOrderModal from '../orders/ConfirmDeleteOrderModal';
-import { PencilIcon, KebabIcon, MessageIcon, CalendarIcon, PersonIcon, DocIcon } from '../icons/Icon';
+import { PencilIcon, KebabIcon, TrashIcon, CalendarIcon, PersonIcon, DocIcon } from '../icons/Icon';
 
 function statusPillStyle(status) {
   const map = {
@@ -34,6 +34,12 @@ export default function OrdersTab({ customer, orders: rawOrders }) {
   const [openCommentId, setOpenCommentId] = useState(null);
   const [openMenuId, setOpenMenuId] = useState(null);
   const [commentDrafts, setCommentDrafts] = useState({});
+
+  useEffect(() => {
+    function onDocClick(e) { if (!e.target.closest('.elg-row-actions')) setOpenMenuId(null); }
+    document.addEventListener('mousedown', onDocClick);
+    return () => document.removeEventListener('mousedown', onDocClick);
+  }, []);
 
   if (!orders.length) {
     return <div className="elg-panel"><div className="elg-empty">No orders yet — add the first order for {customer.company}.</div></div>;
@@ -78,15 +84,15 @@ export default function OrdersTab({ customer, orders: rawOrders }) {
                 {isAdmin && (
                   <div className="elg-row-actions">
                     <button className="elg-icon-sq" title="More" onClick={() => setOpenMenuId(openMenuId === o.id ? null : o.id)}>
-                      <img src="/icons/filter-actions-dot-icon.svg" alt="More" />
+                      <KebabIcon width={16} height={16} />
                     </button>
                     {openMenuId === o.id && (
                       <div className="elg-row-menu">
-                        <button onClick={() => openModal(<OrderFormModal customerId={o.customerId} order={o} />, { variant: 'elegant' })}>
-                          <img src="/icons/pencil-icon.svg" width={12} alt="Edit Icon" /> Edit order
+                        <button onClick={() => { setOpenMenuId(null); openModal(<OrderFormModal customerId={o.customerId} order={o} />, { variant: 'elegant' }); }}>
+                          <PencilIcon width={14} height={14} /> Edit order
                         </button>
                         <button className="elg-btn-danger-text" onClick={() => handleDelete(o)}>
-                          <img src="/icons/delete-red-icon.svg" alt="Delete Icon" /> Delete order
+                          <TrashIcon width={14} height={14} /> Delete order
                         </button>
                       </div>
                     )}
@@ -141,20 +147,19 @@ export default function OrdersTab({ customer, orders: rawOrders }) {
                   </td>
                   <td>
                     <div className="elg-row-actions">
-                     
                       {isAdmin && (
                         <button className="elg-icon-sq" title="More" onClick={() => setOpenMenuId(openMenuId === o.id ? null : o.id)}>
-                          <img src="/icons/filter-actions-dot-icon.svg" alt="More" />
+                          <KebabIcon width={16} height={16} />
                         </button>
                       )}
                       {openMenuId === o.id && (
                         <div className="elg-row-menu">
-                          <button className="" onClick={() => openModal(<OrderFormModal customerId={o.customerId} order={o} />, { variant: 'elegant' })}>
-                            <img src="/icons/pencil-icon.svg" width={12} alt="Edit Icon" />
+                          <button onClick={() => { setOpenMenuId(null); openModal(<OrderFormModal customerId={o.customerId} order={o} />, { variant: 'elegant' }); }}>
+                            <PencilIcon width={14} height={14} />
                             Edit order
                           </button>
                           <button className="elg-btn-danger-text" onClick={() => handleDelete(o)}>
-                            <img src="/icons/delete-red-icon.svg" alt="Delete Icon" />
+                            <TrashIcon width={14} height={14} />
                             Delete order
                           </button>
                         </div>

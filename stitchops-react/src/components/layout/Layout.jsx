@@ -5,6 +5,7 @@ import TopBar from './TopBar';
 import MobileBottomNav from './MobileBottomNav';
 import GlobalSearch from './GlobalSearch';
 import ErrorBoundary from '../common/ErrorBoundary';
+import LoginApprovalPrompt from '../auth/LoginApprovalPrompt';
 
 export default function Layout() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -26,6 +27,7 @@ export default function Layout() {
       </div>
       <MobileBottomNav menuOpen={mobileMenuOpen} onToggleMenu={() => setMobileMenuOpen((v) => !v)} />
       <GlobalSearch />
+      <LoginApprovalPrompt />
     </div>
   );
 }

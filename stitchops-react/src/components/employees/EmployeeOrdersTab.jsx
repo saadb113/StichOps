@@ -8,7 +8,7 @@ import OrderFormModal from '../orders/OrderFormModal';
 import ConfirmDeleteOrderModal from '../orders/ConfirmDeleteOrderModal';
 import MobileFilterModal from '../layout/MobileFilterModal';
 import RangeDateField from '../common/RangeDateField';
-import { PlusIcon, PersonIcon, FilterIcon } from '../icons/Icon';
+import { PlusIcon, PersonIcon, FilterIcon, PencilIcon, KebabIcon, TrashIcon } from '../icons/Icon';
 import { SkeletonMetricCards, SkeletonRows, SkeletonMobileCards } from '../common/Skeleton';
 import Pagination from '../common/Pagination';
 import { useServerList } from '../../lib/useServerList';
@@ -154,13 +154,15 @@ export default function EmployeeOrdersTab({ employee }) {
               <div className="elg-mobile-card-head" onClick={() => navigate(`/customers/${o.customerId}`)}>
                 <div className="elg-mobile-card-title">{o.name}</div>
                 <div className="elg-row-actions" onClick={(ev) => ev.stopPropagation()}>
-                  <button className="elg-icon-sq" title="More" onClick={() => setOpenMenuId(openMenuId === o.id ? null : o.id)}><img src="/icons/filter-actions-dot-icon.svg" alt="More" /></button>
+                  <button className="elg-icon-sq" title="More" onClick={() => setOpenMenuId(openMenuId === o.id ? null : o.id)}><KebabIcon width={16} height={16} /></button>
                   {openMenuId === o.id && (
                     <div className="elg-row-menu">
                       <button onClick={() => { setOpenMenuId(null); openModal(<OrderFormModal customerId={o.customerId} order={o} />, { variant: 'elegant' }); }}>
-                        <img src="/icons/pencil-icon.svg" alt="Edit" width="14" height="14" /> Edit
+                        <PencilIcon width={14} height={14} /> Edit
                       </button>
-                      <button className="elg-btn-danger-text" onClick={() => handleDelete(o)}>Delete order</button>
+                      <button className="elg-btn-danger-text" onClick={() => handleDelete(o)}>
+                        <TrashIcon width={14} height={14} /> Delete order
+                      </button>
                     </div>
                   )}
                 </div>
@@ -194,11 +196,13 @@ export default function EmployeeOrdersTab({ employee }) {
                   <td>{o.price.toFixed(2)}</td>
                   <td>
                     <div className="elg-row-actions">
-                      <button className="elg-icon-sq" title="Edit" onClick={() => openModal(<OrderFormModal customerId={o.customerId} order={o} />, { variant: 'elegant' })}><img src="/icons/pencil-icon.svg" alt="Edit" width="14" height="14" /></button>
-                      <button className="elg-icon-sq" title="More" onClick={() => setOpenMenuId(openMenuId === o.id ? null : o.id)}><img src="/icons/filter-actions-dot-icon.svg" alt="More" /></button>
+                      <button className="elg-icon-sq" title="Edit" onClick={() => openModal(<OrderFormModal customerId={o.customerId} order={o} />, { variant: 'elegant' })}><PencilIcon width={16} height={16} /></button>
+                      <button className="elg-icon-sq" title="More" onClick={() => setOpenMenuId(openMenuId === o.id ? null : o.id)}><KebabIcon width={16} height={16} /></button>
                       {openMenuId === o.id && (
                         <div className="elg-row-menu">
-                          <button className="elg-btn-danger-text" onClick={() => handleDelete(o)}>Delete order</button>
+                          <button className="elg-btn-danger-text" onClick={() => handleDelete(o)}>
+                            <TrashIcon width={14} height={14} /> Delete order
+                          </button>
                         </div>
                       )}
                     </div>

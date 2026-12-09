@@ -11,7 +11,7 @@ import CredentialsModal from './CredentialsModal';
 import CustomerFormModal from '../customers/CustomerFormModal';
 import OrderFormModal from '../orders/OrderFormModal';
 import MobileFab from '../layout/MobileFab';
-import { SearchIcon, UserPlusIcon, PlusIcon, KeyIcon, TrashIcon, ShieldIcon, CheckIcon, CloseIcon, WarningIcon, PersonIcon, CoinIcon } from '../icons/Icon';
+import { SearchIcon, UserPlusIcon, PlusIcon, KeyIcon, TrashIcon, ShieldIcon, CheckIcon, CloseIcon, WarningIcon, PersonIcon, CoinIcon, PencilIcon, KebabIcon } from '../icons/Icon';
 import { SkeletonRows, SkeletonMobileCards } from '../common/Skeleton';
 import { useScope } from '../../store/ScopedData';
 import ExportButton from '../common/ExportButton';
@@ -242,12 +242,12 @@ export default function EmployeesList() {
             title="More"
             onClick={() => setHeadMenuOpen((v) => !v)}
           >
-            <img src="/icons/filter-actions-dot-icon.svg" alt="More" />
+            <KebabIcon width={16} height={16} />
           </button>
           {headMenuOpen && (
             <div className="elg-row-menu" style={{ right: 0 }}>
               <button onClick={() => { setHeadMenuOpen(false); openModal(<EditTeamsModal />, { variant: 'elegant' }); }}>
-                <img src="/icons/pencil-icon.svg" alt="" width="14" height="14" /> Edit Teams
+                <PencilIcon width={14} height={14} /> Edit Teams
               </button>
             </div>
           )}
@@ -301,15 +301,15 @@ export default function EmployeesList() {
                     onClick={() => setOpenMenuId(openMenuId === e.id ? null : e.id)}
                     title="Options"
                   >
-                    <img src="/icons/filter-actions-dot-icon.svg" alt="More" />
+                    <KebabIcon width={16} height={16} />
                   </button>
                   {openMenuId === e.id && (
                     <div className="elg-row-menu">
                       <button onClick={() => handleEdit(e)}>
-                        <img src="/icons/pencil-icon.svg" alt="Edit" width="14" height="14" /> Edit Profile
+                        <PencilIcon width={14} height={14} /> Edit Profile
                       </button>
                       <button className="elg-btn-danger-text" onClick={() => handleDelete(e)}>
-                        <img src="/icons/delete-red-icon.svg" width={12} height={12} alt="Delete" /> Delete
+                        <TrashIcon width={14} height={14} /> Delete
                       </button>
                     </div>
                   )}
@@ -385,15 +385,15 @@ export default function EmployeesList() {
                         }}
                         title="Options"
                       >
-                        <img src="/icons/filter-actions-dot-icon.svg" alt="More" />
+                        <KebabIcon width={16} height={16} />
                       </button>
                       {openMenuId === e.id && (
                         <div className="elg-row-menu" onClick={(ev) => ev.stopPropagation()}>
                           <button onClick={() => handleEdit(e)}>
-                            <img src="/icons/pencil-icon.svg" alt="Edit" width="14" height="14" /> Edit Profile
+                            <PencilIcon width={14} height={14} /> Edit Profile
                           </button>
                           <button className="elg-btn-danger-text" onClick={() => handleDelete(e)}>
-                            <img src="/icons/delete-red-icon.svg" width={12} height={12} alt="Delete" /> Delete
+                            <TrashIcon width={14} height={14} /> Delete
                           </button>
                         </div>
                       )}

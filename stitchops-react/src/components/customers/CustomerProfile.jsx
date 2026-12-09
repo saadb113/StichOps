@@ -9,7 +9,7 @@ import ConfirmDeleteCustomerModal from './ConfirmDeleteCustomerModal';
 import OrdersTab from './OrdersTab';
 import InvoiceTab from './InvoiceTab';
 import InvoiceHistoryTab from './InvoiceHistoryTab';
-import { ArrowLeftIcon, PlusIcon, PencilIcon, BagOutlineSmallIcon, DocIcon, ClockIcon, WarningIcon, KebabIcon } from '../icons/Icon';
+import { ArrowLeftIcon, PlusIcon, PencilIcon, TrashIcon, BagOutlineSmallIcon, DocIcon, ClockIcon, WarningIcon, KebabIcon } from '../icons/Icon';
 import { ProfileSkeleton } from '../common/Skeleton';
 import ScopedData from '../../store/ScopedData';
 
@@ -94,14 +94,14 @@ function CustomerProfile() {
         </button>
         {isAdmin && (
           <div className="elg-row-actions">
-            <button className="elg-icon-sq edit-toggle-btn" title="More" onClick={() => setMobileMenuOpen((v) => !v)}><img alt="More" src="/icons/filter-actions-dot-icon.svg" /></button>
+            <button className="elg-icon-sq edit-toggle-btn" title="More" onClick={() => setMobileMenuOpen((v) => !v)}><KebabIcon width={16} height={16} /></button>
             {mobileMenuOpen && (
               <div className="elg-row-menu">
                 <button onClick={() => { setMobileMenuOpen(false); openModal(<OrderFormModal customerId={c.id} />, { variant: 'elegant' }); }}>
                   <PlusIcon width={14} height={14} /> Add Order
                 </button>
                 <button onClick={() => { setMobileMenuOpen(false); openModal(<CustomerFormModal customer={c} />, { variant: 'elegant' }); }}>
-                  <img src="/images/edit.svg" alt="" width={14} height={14} /> Edit Profile
+                  <PencilIcon width={14} height={14} /> Edit Profile
                 </button>
               </div>
             )}
@@ -133,15 +133,15 @@ function CustomerProfile() {
                 title="Settings"
                 aria-label="Settings"
               >
-                <img src="/icons/filter-actions-dot-icon.svg" alt="More" />
+                <KebabIcon width={16} height={16} />
               </button>
               {menuOpen && (
                 <div className="elg-row-menu">
                   <button onClick={() => { setMenuOpen(false); openModal(<CustomerFormModal customer={c} />, { variant: 'elegant' }); }}>
-                    <img src="/images/edit.svg" alt="" width={14} height={14} /> Edit
+                    <PencilIcon width={14} height={14} /> Edit
                   </button>
                   <button className="elg-btn-danger-text" onClick={() => { setMenuOpen(false); openModal(<ConfirmDeleteCustomerModal customerId={c.id} company={c.company} />, { variant: 'elegant' }); }}>
-                    <img src="/icons/delete-red-icon.svg" width={12} alt="" /> Delete
+                    <TrashIcon width={14} height={14} /> Delete
                   </button>
                 </div>
               )}

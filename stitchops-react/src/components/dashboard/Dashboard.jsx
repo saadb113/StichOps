@@ -11,7 +11,7 @@ import CustomerFormModal from '../customers/CustomerFormModal';
 import EmployeeFormModal from '../employees/EmployeeFormModal';
 import MobileFab from '../layout/MobileFab';
 import RangeDateField from '../common/RangeDateField';
-import { PeopleIcon, BagIcon, DocIcon, TrendUpIcon, CalendarIcon, WarningIcon, PencilIcon, KebabIcon, PersonIcon } from '../icons/Icon';
+import { PeopleIcon, BagIcon, DocIcon, TrendUpIcon, CalendarIcon, WarningIcon, PencilIcon, KebabIcon, TrashIcon, PersonIcon } from '../icons/Icon';
 import { SkeletonMetricCards, SkeletonRows, SkeletonMobileCards } from '../common/Skeleton';
 
 function greetingFor() {
@@ -178,14 +178,14 @@ export default function Dashboard() {
                 <div className="elg-mobile-card-head" onClick={() => navigate(`/customers/${o.customerId}`)}>
                   <div className="elg-mobile-card-title">{o.name}</div>
                   <div className="elg-row-actions" onClick={(ev) => ev.stopPropagation()}>
-                    <button className="elg-icon-sq" title="More" onClick={() => setOpenMenuId(openMenuId === o.id ? null : o.id)}><img src="/icons/filter-actions-dot-icon.svg" alt="More" /></button>
+                    <button className="elg-icon-sq" title="More" onClick={() => setOpenMenuId(openMenuId === o.id ? null : o.id)}><KebabIcon width={16} height={16} /></button>
                     {openMenuId === o.id && (
                       <div className="elg-row-menu">
                         <button onClick={() => { setOpenMenuId(null); openModal(<OrderFormModal customerId={o.customerId} order={o} />, { variant: 'elegant' }); }}>
-                          <img src="/icons/pencil-icon.svg" alt="Edit" width="14" height="14" /> Edit
+                          <PencilIcon width={14} height={14} /> Edit
                         </button>
                         <button className="elg-btn-danger-text" onClick={() => { setOpenMenuId(null); openModal(<ConfirmDeleteOrderModal order={o} />, { variant: 'elegant' }); }}>
-                          <img src="/icons/delete-red-icon.svg" alt="Delete" width="14" height="14" /> Delete order
+                          <TrashIcon width={14} height={14} /> Delete order
                         </button>
                       </div>
                     )}
@@ -217,14 +217,14 @@ export default function Dashboard() {
                     <td>{o.price.toFixed(2)}</td>
                     <td>
                       <div className="elg-row-actions">
-                        <button className="elg-icon-sq" title="More" onClick={() => setOpenMenuId(openMenuId === o.id ? null : o.id)}><img src="/icons/filter-actions-dot-icon.svg" alt="More" /></button>
+                        <button className="elg-icon-sq" title="More" onClick={() => setOpenMenuId(openMenuId === o.id ? null : o.id)}><KebabIcon width={16} height={16} /></button>
                         {openMenuId === o.id && (
                           <div className="elg-row-menu">
                             <button onClick={() => { setOpenMenuId(null); openModal(<OrderFormModal customerId={o.customerId} order={o} />, { variant: 'elegant' }); }}>
-                              <img src="/icons/pencil-icon.svg" alt="Edit" width="14" height="14" /> Edit
+                              <PencilIcon width={14} height={14} /> Edit
                             </button>
                             <button className="elg-btn-danger-text" onClick={() => { setOpenMenuId(null); openModal(<ConfirmDeleteOrderModal order={o} />, { variant: 'elegant' }); }}>
-                              <img src="/icons/delete-red-icon.svg" alt="Delete" width="14" height="14" /> Delete order
+                              <TrashIcon width={14} height={14} /> Delete order
                             </button>
                           </div>
                         )}

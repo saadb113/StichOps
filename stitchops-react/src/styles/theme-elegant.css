@@ -1210,10 +1210,15 @@ select::-ms-expand {
 .elg-table-wrap {
   overflow-x: auto;
   /* Row-action dropdowns (.elg-row-menu) are absolutely positioned inside
-     this wrapper and open below/beside their trigger — letting the Y axis
-     stay visible keeps them from being clipped or needing a scroll to see,
-     while X still scrolls for wide tables. */
+     this wrapper and open below/beside their trigger. While one is open we
+     let the wrapper overflow entirely — otherwise the browser turns the
+     otherwise-visible Y axis into a scrollbar, clipping the menu and adding
+     an unwanted vertical scrollbar to the table. */
   overflow-y: visible;
+}
+
+.elg-table-wrap:has(.elg-row-menu) {
+  overflow: visible;
 }
 
 .elg-table {
@@ -2893,6 +2898,105 @@ select::-ms-expand {
   color: var(--elg-ink-grey);
   line-height: 1.6;
   margin-top: 18px;
+}
+
+/* Waiting for another device to approve a new admin login */
+.elg-auth-waiting {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 14px;
+  margin: 20px 0 6px;
+  border-radius: 10px;
+  background: var(--elg-page-bg);
+  font-size: 13.5px;
+  color: var(--elg-ink-2);
+}
+
+.elg-auth-spinner {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  border: 2px solid var(--elg-primary-soft);
+  border-top-color: var(--elg-primary);
+  border-radius: 50%;
+  animation: elg-auth-spin 0.8s linear infinite;
+}
+
+@keyframes elg-auth-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* Prompt shown to an already signed-in admin when a new device logs in */
+.elg-login-approval {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  width: 360px;
+  max-width: calc(100vw - 32px);
+  padding: 16px;
+  border: 1px solid var(--elg-line);
+  border-radius: 14px;
+  background: var(--elg-surface);
+  box-shadow: 0 24px 60px rgba(20, 20, 40, 0.22);
+  z-index: 90;
+}
+
+.elg-login-approval-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 14px;
+  color: var(--elg-ink);
+}
+
+.elg-login-approval-head span {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--elg-ink-3);
+}
+
+.elg-login-approval-device {
+  margin-top: 10px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--elg-ink);
+}
+
+.elg-login-approval-meta {
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--elg-ink-3);
+  word-break: break-word;
+}
+
+.elg-login-approval-note {
+  margin-top: 10px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--elg-ink-2);
+}
+
+.elg-login-approval-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.elg-login-approval-actions .elg-btn {
+  flex: 1;
+  width: auto;
+}
+
+@media (max-width: 640px) {
+  .elg-login-approval {
+    right: 12px;
+    left: 12px;
+    bottom: 12px;
+    width: auto;
+  }
 }
 
 .elg-password-field {

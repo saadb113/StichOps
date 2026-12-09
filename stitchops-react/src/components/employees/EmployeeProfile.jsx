@@ -13,7 +13,7 @@ import SlipHistoryTab from './SlipHistoryTab';
 import EmployeeCustomersTab from './EmployeeCustomersTab';
 import EmployeeOrdersTab from './EmployeeOrdersTab';
 import Avatar from '../common/Avatar';
-import { ArrowLeftIcon, KeyIcon, TrashIcon, DocIcon, KebabIcon, PlusIcon, BagIcon } from '../icons/Icon';
+import { ArrowLeftIcon, KeyIcon, PencilIcon, TrashIcon, DocIcon, KebabIcon, PlusIcon, BagIcon } from '../icons/Icon';
 import { ProfileSkeleton } from '../common/Skeleton';
 import ScopedData from '../../store/ScopedData';
 
@@ -133,11 +133,11 @@ function EmployeeProfile() {
 
         </button>
         <div className="elg-row-actions">
-          <button className="elg-icon-sq edit-toggle-btn" title="More" onClick={() => setMobileMenuOpen((v) => !v)}><img alt="More" src="/icons/filter-actions-dot-icon.svg" /></button>
+          <button className="elg-icon-sq edit-toggle-btn" title="More" onClick={() => setMobileMenuOpen((v) => !v)}><KebabIcon width={16} height={16} /></button>
           {mobileMenuOpen && (
             <div className="elg-row-menu">
               <button onClick={() => { setMobileMenuOpen(false); openModal(<EmployeeFormModal employee={e} />, { variant: 'elegant' }); }}>
-                <img src="/icons/pencil-icon.svg" alt="" width={14} height={14} /> Edit Profile
+                <PencilIcon width={14} height={14} /> Edit Profile
               </button>
               {e.hasLogin ? (
                 <button onClick={() => { setMobileMenuOpen(false); handleRegenerate(); }}>
@@ -149,7 +149,7 @@ function EmployeeProfile() {
                 </button>
               )}
               <button className="elg-btn-danger-text" onClick={() => { setMobileMenuOpen(false); handleDelete(); }}>
-                <img src="/icons/delete-red-icon.svg" width={12} alt="" /> Delete
+                <TrashIcon width={14} height={14} /> Delete
               </button>
             </div>
           )}
@@ -174,7 +174,7 @@ function EmployeeProfile() {
               style={{ width: 'auto', background: 'transparent' }}
               onClick={() => openModal(<EmployeeFormModal employee={e} />, { variant: 'elegant' })}
             >
-              <img src="/icons/pencil-icon.svg" alt="" />
+              <PencilIcon width={16} height={16} />
               Edit Profile
             </button>
             <div className="elg-row-actions">
@@ -185,7 +185,7 @@ function EmployeeProfile() {
                 title="Settings"
                 aria-label="Settings"
               >
-                <img src="/icons/filter-actions-dot-icon.svg" alt="More" />
+                <KebabIcon width={16} height={16} />
               </button>
               {menuOpen && (
                 <div className="elg-row-menu">
@@ -201,7 +201,7 @@ function EmployeeProfile() {
                     </button>
                   )}
                   <button className="elg-btn-danger-text" onClick={handleDelete}>
-                    <img src="/icons/delete-red-icon.svg" width={12} alt="Delete Icon" />
+                    <TrashIcon width={14} height={14} />
                     Delete
                   </button>
                 </div>

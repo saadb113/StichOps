@@ -43,4 +43,35 @@ function broadcastSessionInvalidated(userId) {
   }
 }
 
-module.exports = { addClient, removeClient, broadcastNotification, broadcastSessionInvalidated, safeWrite };
+// True when this user currently has at least one open admin tab connected.
+// Used by the new-device login approval flow: no active tab means no one to
+// ask, so a new admin login proceeds normally.
+function hasClientsForUser(userId) {
+  for (const clientUserId of clients.values()) if (clientUserId === userId) return true;
+  return false;
+}
+
+function sendToUser(userId, chunk) {
+  for (const [res, clientUserId] of [...clients.entries()]) {
+    if (clientUserId === userId) safeWrite(res, chunk);
+  }
+}
+
+function broadcastLoginRequest(userId, request) {
+  sendToUser(userId, `event: login-request\ndata: ${JSON.stringify(request)}\n\n`);
+}
+
+function broadcastLoginRequestResolved(userId, request) {
+  sendToUser(userId, `event: login-request-resolved\ndata: ${JSON.stringify(request)}\n\n`);
+}
+
+module.exports = {
+  addClient,
+  removeClient,
+  broadcastNotification,
+  broadcastSessionInvalidated,
+  broadcastLoginRequest,
+  broadcastLoginRequestResolved,
+  hasClientsForUser,
+  safeWrite
+};

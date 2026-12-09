@@ -2,14 +2,24 @@ const express = require('express');
 const crypto = require('crypto');
 const prisma = require('../lib/prisma');
 const asyncHandler = require('../lib/asyncHandler');
-const { requireAuth } = require('../middleware/auth');
+const { requireAuth, requireAdmin } = require('../middleware/auth');
 const { validateBody } = require('../middleware/validate');
 const { hashPassword, comparePassword } = require('../lib/password');
 const { COOKIE_NAME, signToken, cookieOptions } = require('../lib/jwt');
 const { serializeUser, serializeEmployee } = require('../lib/serialize');
 const { employeeInclude } = require('../lib/includes');
 const { loginSchema, changePasswordSchema, forgotPasswordSchema, adminRecoverySchema, resetPasswordSchema } = require('../schemas/auth');
-const { broadcastNotification, broadcastSessionInvalidated } = require('../lib/sse');
+const { broadcastNotification, broadcastSessionInvalidated, hasClientsForUser } = require('../lib/sse');
+const {
+  createLoginRequest,
+  getLoginRequest,
+  consumeLoginRequest,
+  listLoginRequests,
+  approveLoginRequest,
+  denyLoginRequest,
+  cancelLoginRequest,
+  clearLoginRequestsForUser
+} = require('../lib/loginApproval');
 const mailer = require('../lib/mailer');
 
 const RESET_TOKEN_TTL_MS = 60 * 60 * 1000; // 1 hour
@@ -31,6 +41,20 @@ router.post('/login', validateBody(loginSchema), asyncHandler(async (req, res) =
   if (!user || !(await comparePassword(password, user.passwordHash))) {
     return res.status(401).json({ error: 'Incorrect email or password.' });
   }
+  // A new admin login needs approval if the admin already has an open tab
+  // elsewhere. With no active admin tab, it logs in normally.
+  if (user.role === 'ADMIN' && hasClientsForUser(user.id)) {
+    const pending = createLoginRequest(user, req, remember);
+    if (!pending) {
+      return res.status(429).json({ error: 'Too many sign-in requests are waiting for approval. Try again in a few minutes.' });
+    }
+    return res.json({
+      requiresApproval: true,
+      requestToken: pending.token,
+      expiresAt: pending.expiresAt,
+      device: pending.device
+    });
+  }
   const token = signToken({ sub: user.id, role: user.role, sessionVersion: user.sessionVersion }, remember);
   res.cookie(COOKIE_NAME, token, cookieOptions(remember));
   res.json({ user: serializeUser(user), employee: await loadEmployeeFor(user) });
@@ -44,6 +68,50 @@ router.post('/logout', (req, res) => {
 router.get('/me', requireAuth, asyncHandler(async (req, res) => {
   res.json({ user: serializeUser(req.user), employee: await loadEmployeeFor(req.user) });
 }));
+
+// ---------- new-device admin login approval ----------
+router.get('/login-requests', requireAuth, requireAdmin, (req, res) => {
+  res.json(listLoginRequests(req.user.id));
+});
+
+router.post('/login-requests/:id/approve', requireAuth, requireAdmin, (req, res) => {
+  const request = approveLoginRequest(req.params.id, req.user.id);
+  if (!request) return res.status(404).json({ error: 'This sign-in request is no longer pending.' });
+  res.json({ ok: true });
+});
+
+router.post('/login-requests/:id/deny', requireAuth, requireAdmin, (req, res) => {
+  const request = denyLoginRequest(req.params.id, req.user.id);
+  if (!request) return res.status(404).json({ error: 'This sign-in request is no longer pending.' });
+  res.json({ ok: true });
+});
+
+// Public: the new device polls this while it waits, then exchanges the
+// one-time token for a real session after an existing device approves it.
+router.get('/login-request/:token', (req, res) => {
+  const request = getLoginRequest(req.params.token);
+  if (!request) return res.status(404).json({ error: 'This sign-in request is no longer valid.' });
+  res.json({
+    status: request.status,
+    expiresAt: new Date(request.expiresAt).toISOString(),
+    device: request.device
+  });
+});
+
+router.post('/login-request/:token/complete', asyncHandler(async (req, res) => {
+  const request = consumeLoginRequest(req.params.token);
+  if (!request) return res.status(400).json({ error: 'This sign-in request was not approved or has expired.' });
+  const user = await prisma.user.findUnique({ where: { id: request.userId } });
+  if (!user) return res.status(401).json({ error: 'Not authenticated.' });
+  const token = signToken({ sub: user.id, role: user.role, sessionVersion: user.sessionVersion }, request.remember);
+  res.cookie(COOKIE_NAME, token, cookieOptions(request.remember));
+  res.json({ user: serializeUser(user), employee: await loadEmployeeFor(user) });
+}));
+
+router.post('/login-request/:token/cancel', (req, res) => {
+  cancelLoginRequest(req.params.token);
+  res.json({ ok: true });
+});
 
 router.post('/change-password', requireAuth, validateBody(changePasswordSchema), asyncHandler(async (req, res) => {
   if (req.body.currentPassword !== undefined) {
@@ -61,6 +129,7 @@ router.post('/change-password', requireAuth, validateBody(changePasswordSchema),
     return res.json({ user: serializeUser(user), employee: await loadEmployeeFor(user) });
   }
   res.clearCookie(COOKIE_NAME, { httpOnly: true, sameSite: 'lax', secure: process.env.COOKIE_SECURE === 'true', path: '/' });
+  clearLoginRequestsForUser(user.id);
   broadcastSessionInvalidated(user.id);
   res.json({ ok: true, loggedOut: true });
 }));
@@ -140,6 +209,7 @@ router.post('/admin-recovery', validateBody(adminRecoverySchema), asyncHandler(a
     where: { id: user.id },
     data: { passwordHash, mustChangePassword: false, sessionVersion: { increment: 1 } }
   });
+  clearLoginRequestsForUser(user.id);
   broadcastSessionInvalidated(user.id);
   res.json({ ok: true });
 }));
@@ -161,7 +231,10 @@ router.post('/reset-password', validateBody(resetPasswordSchema), asyncHandler(a
     await tx.passwordResetToken.update({ where: { id: record.id }, data: { usedAt: new Date() } });
     return user;
   });
-  if (updatedUser.role === 'ADMIN') broadcastSessionInvalidated(updatedUser.id);
+  if (updatedUser.role === 'ADMIN') {
+    clearLoginRequestsForUser(updatedUser.id);
+    broadcastSessionInvalidated(updatedUser.id);
+  }
   res.json({ ok: true });
 }));
 

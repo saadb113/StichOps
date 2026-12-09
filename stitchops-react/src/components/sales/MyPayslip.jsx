@@ -34,13 +34,19 @@ function CurrentEarningsPanel({ emp, os }) {
   const earnCcy = (o) => (isSales ? o.currency : (o.productionCostCurrency || o.currency));
   const isPaid = (o) => (isSales ? o.commissionPaid : o.productionPaid);
 
-  // Calendar filter for the per-customer earnings table. The Next Slip
-  // Preview below deliberately stays on every unpaid completed order.
+  // Salespeople only earn commission on completed orders. Designers see every
+  // order assigned to them and use the Status column to distinguish work still
+  // in progress from completed work.
+  const completedOs = os.filter((o) => o.status === 'Completed');
+  const tableOs = isSales ? completedOs : os;
+
+  // Calendar filter for the earnings table. The Next Slip Preview below
+  // deliberately stays on unpaid completed orders only.
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
-  const filteredOs = os.filter((o) => (!from || o.date >= from) && (!to || o.date <= to));
+  const filteredOs = tableOs.filter((o) => (!from || o.date >= from) && (!to || o.date <= to));
 
-  const unpaidReady = os.filter((o) => !isPaid(o));
+  const unpaidReady = completedOs.filter((o) => !isPaid(o));
 
   let unpaidTotalCombined = 0;
   let hasUnknownRate = false;
@@ -68,7 +74,7 @@ function CurrentEarningsPanel({ emp, os }) {
         gap: 12, flexWrap: 'wrap', marginBottom: 12
       }}>
         <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--elg-ink)' }}>
-          Completed orders <span style={{ fontWeight: 400, color: 'var(--elg-ink-3)' }}>({filteredOs.length})</span>
+          {isSales ? 'Completed orders' : 'Orders'} <span style={{ fontWeight: 400, color: 'var(--elg-ink-3)' }}>({filteredOs.length})</span>
         </div>
         <RangeDateField
           from={from}
@@ -84,14 +90,16 @@ function CurrentEarningsPanel({ emp, os }) {
             <thead>
               {isSales
                 ? <tr><th>Customer</th><th>Orders</th><th>Invoice Total</th><th>{earningLabel}</th></tr>
-                : <tr><th>Order</th><th>Production</th></tr>}
+                : <tr><th>Order</th><th>Status</th><th>Production</th></tr>}
             </thead>
             <tbody>
-              {dataLoading && pagerItems.length === 0 && <SkeletonRows cols={isSales ? 4 : 2} rows={4} />}
+              {dataLoading && pagerItems.length === 0 && <SkeletonRows cols={isSales ? 4 : 3} rows={4} />}
               {!dataLoading && pagerItems.length === 0 && (
                 <tr>
-                  <td colSpan={isSales ? 4 : 2} className="elg-empty">
-                    {from || to ? 'No completed orders in this date range.' : 'No completed orders in this view.'}
+                  <td colSpan={isSales ? 4 : 3} className="elg-empty">
+                    {isSales
+                      ? (from || to ? 'No completed orders in this date range.' : 'No completed orders in this view.')
+                      : (from || to ? 'No orders in this date range.' : 'No orders in this view.')}
                   </td>
                 </tr>
               )}
@@ -115,9 +123,15 @@ function CurrentEarningsPanel({ emp, os }) {
                 );
               }) : pager.pageItems.map((o) => {
                 const converted = convertToDefault(earnAmt(o), earnCcy(o), currencyRates, defaultCurrency);
+                const completed = o.status === 'Completed';
                 return (
                   <tr key={o.id}>
                     <td>{o.name}</td>
+                    <td>
+                      <span className={`elg-badge ${completed ? 'elg-badge-completed' : 'elg-badge-inprogress'}`}>
+                        {completed ? 'Completed' : 'In Progress'}
+                      </span>
+                    </td>
                     <td>{converted == null ? '—' : fmt(converted, defaultCurrency)}</td>
                   </tr>
                 );
@@ -243,7 +257,7 @@ export default function MyPayslip() {
   const { currentEmployee: emp, orders, customers } = useAppState();
   const [tab, setTab] = useState('earnings');
 
-  const os = ordersForEmployee(orders, customers, emp).filter((o) => o.status === 'Completed').sort((a, b) => b.date.localeCompare(a.date));
+  const os = ordersForEmployee(orders, customers, emp).sort((a, b) => b.date.localeCompare(a.date));
 
   return (
     <div className="elg-page">

@@ -47,6 +47,20 @@ export function timeAgo(iso) {
   return `${days}d ago`;
 }
 
+// "Just now" / "10 mins ago" / "1 hour ago" / "15 days ago" / "2 months ago".
+export function timeAgoLong(iso) {
+  const mins = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
+  const unit = (n, word) => `${n} ${word}${n === 1 ? '' : 's'} ago`;
+  if (mins < 1) return 'Just now';
+  if (mins < 60) return unit(mins, 'min');
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return unit(hours, 'hour');
+  const days = Math.floor(hours / 24);
+  if (days < 30) return unit(days, 'day');
+  const months = Math.floor(days / 30);
+  return months < 12 ? unit(months, 'month') : unit(Math.floor(months / 12), 'year');
+}
+
 // Full date + time for the notification history page.
 export function formatDateTime(iso) {
   if (!iso) return '';

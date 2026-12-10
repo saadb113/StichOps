@@ -1,4 +1,6 @@
 const nodemailer = require('nodemailer');
+const MailComposer = require('nodemailer/lib/mail-composer');
+const { ImapFlow } = require('imapflow');
 const prisma = require('./prisma');
 
 // SMTP settings live on the Company row (Settings > System Data) so the
@@ -63,11 +65,71 @@ function buildTransporter(settings) {
   });
 }
 
+// SMTP delivers the message but never files a copy in the mailbox's Sent
+// folder (only webmail/mail apps do). So for the client mailbox the same
+// message is also saved there over IMAP, using the same login — what you'd see
+// had it been sent from webmail. Best effort: it must never fail the send.
+async function saveToSentFolder(settings, mail) {
+  const client = new ImapFlow({
+    host: settings.host.replace(/^smtp\./i, 'imap.'),
+    port: 993,
+    secure: true,
+    auth: { user: settings.user, pass: settings.pass },
+    logger: false
+  });
+  client.on('error', () => {});
+  try {
+    await client.connect();
+    const raw = await new MailComposer(mail).compile().build();
+    const folders = await client.list();
+    const sent = folders.find((f) => f.specialUse === '\\Sent') || folders.find((f) => /^(INBOX\.)?sent( items| mail)?$/i.test(f.path));
+    await client.append(sent ? sent.path : 'Sent', raw, ['\\Seen']);
+  } finally {
+    await client.logout().catch(() => {});
+  }
+}
+
+// The mail server's own reason, as a 400 the UI can show (a bare 500 only says
+// "something went wrong on our end").
+function friendlyError(e) {
+  const msg = String(e.response || e.message || '');
+  let text = 'The mail server refused the message: ' + msg;
+  if (e.code === 'EAUTH') text = 'The mail server rejected the login — check the email settings.';
+  else if (['ETIMEDOUT', 'ECONNECTION', 'ESOCKET', 'ECONNREFUSED', 'EDNS'].includes(e.code)) text = "Couldn't reach the mail server — check the email settings.";
+  else if (e.code === 'EENVELOPE') text = 'The mail server rejected the sender or recipient: ' + msg;
+  console.error('sendMail failed:', e.code, msg);
+  return Object.assign(new Error(text), { status: 400 });
+}
+
 async function sendMail({ to, subject, html, text, attachments, inReplyTo, references, kind = 'admin' }) {
   const settings = await getSettings(kind);
   if (!settings) throw new Error(kind === 'client' ? 'Client email isn\'t set up — add it in Settings > Emails.' : 'Email sending is not configured — set it up in Settings > Emails.');
   const transporter = buildTransporter(settings);
-  const info = await transporter.sendMail({ from: settings.from, to, subject, html, text, attachments, inReplyTo, references });
+  const message = { to, subject, html, text, attachments, inReplyTo, references };
+  let info;
+  let usedFrom = settings.from;
+  try {
+    info = await transporter.sendMail({ from: settings.from, ...message });
+  } catch (e) {
+    // Most mail servers only let a mailbox send as itself. If the "From"
+    // address was rejected, resend from the login address, keeping the display name.
+    if (e.code === 'EENVELOPE' && e.responseCode === 553 && settings.from !== settings.user) {
+      const name = String(settings.from).match(/^\s*"?([^"<]*?)"?\s*</);
+      const from = name && name[1].trim() ? `"${name[1].trim()}" <${settings.user}>` : settings.user;
+      try {
+        info = await transporter.sendMail({ from, ...message });
+        usedFrom = from;
+      } catch (e2) {
+        throw friendlyError(e2);
+      }
+    } else {
+      throw friendlyError(e);
+    }
+  }
+  if (kind === 'client') {
+    saveToSentFolder(settings, { from: usedFrom, ...message, messageId: info.messageId, date: new Date() })
+      .catch((e) => console.error('Could not save a copy to the Sent folder:', e.message));
+  }
   return info.messageId;
 }
 

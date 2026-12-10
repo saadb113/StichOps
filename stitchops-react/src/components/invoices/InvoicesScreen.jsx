@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAppState } from '../../store/AppStateContext';
 import { useUi } from '../../store/UiContext';
-import { paymentBadge, fmt, convertToDefault } from '../../lib/helpers';
-import { CUSTOMER_CURRENCIES, APP_TIME_ZONE } from '../../lib/constants';
+import { paymentBadge, fmt, convertToDefault, formatDate, timeAgoLong } from '../../lib/helpers';
+import { CUSTOMER_CURRENCIES } from '../../lib/constants';
 import { downloadInvoicePdf, buildInvoicePdfFile } from '../../lib/invoicePdf';
 import { resolveInvoiceEmail } from '../../lib/invoiceEmail';
 import InvoiceEmailModal from './InvoiceEmailModal';
@@ -18,11 +18,11 @@ import Pagination from '../common/Pagination';
 import { useServerList } from '../../lib/useServerList';
 import ExportButton from '../common/ExportButton';
 
-// When an email (the invoice itself or a reminder) last went out, in app time.
+// How long ago an email (the invoice itself or a reminder) last went out.
 function lastSent(inv) {
   const times = [inv.emailSentAt, inv.lastReminderAt].filter(Boolean).map((t) => new Date(t).getTime());
   if (!times.length) return '—';
-  return new Date(Math.max(...times)).toLocaleDateString('en-CA', { timeZone: APP_TIME_ZONE });
+  return timeAgoLong(new Date(Math.max(...times)).toISOString());
 }
 
 function invoiceBadgeInfo(inv) {
@@ -160,7 +160,7 @@ export default function InvoicesScreen() {
     openModal(<InvoiceEmailModal invoice={inv} customer={getCustomer(inv.customerId)} orders={lineOrders} />, { variant: 'elegant' });
   }
 
-  const sendLabel = (inv) => (sendingId === inv.id ? 'Sending…' : inv.emailSentAt ? 'Reminder' : 'Send');
+  const sendLabel = (inv) => (sendingId === inv.id ? 'Sending…' : inv.emailSentAt ? 'Remind' : 'Send');
 
   async function handleSelectBank(inv, bankAccountId) {
     try {
@@ -324,7 +324,7 @@ export default function InvoicesScreen() {
                   )}
                 </div>
               </div>
-              <div className="elg-mobile-card-row"><CalendarIcon width={14} height={14} />{i.generatedDate}</div>
+              <div className="elg-mobile-card-row"><CalendarIcon width={14} height={14} />{formatDate(i.generatedDate)}</div>
               <div className="elg-mobile-card-row"><MailIcon width={14} height={14} />Last sent: {lastSent(i)}</div>
               <div className="elg-mobile-card-foot">
                 <span className={`elg-badge clickable ${bi.cls}`} onClick={() => handleToggle(i)} title="Click to toggle Paid/Unpaid">{bi.label}</span>
@@ -347,7 +347,7 @@ export default function InvoicesScreen() {
               const bi = invoiceBadgeInfo(i);
               return (
                 <tr key={i.id}>
-                  <td>{i.generatedDate}</td>
+                  <td>{formatDate(i.generatedDate)}</td>
                   <td>{i.invoiceNo}{i.version > 1 ? ` (v${i.version})` : ''}</td>
                   <td className="clickable" onClick={() => navigate(`/customers/${i.customerId}`)}>{c ? c.company : '—'}</td>
                   <td>{i.currency}</td>
@@ -358,11 +358,15 @@ export default function InvoicesScreen() {
                   <td>{lastSent(i)}</td>
                   <td>
                     <div className="elg-row-actions">
-                      {!(i.paymentStatus === 'Completed' && i.emailSentAt) && (
-                        <button className="elg-btn" style={{ width: 'auto', height: 36, padding: '0 14px' }} disabled={sendingId === i.id} onClick={() => handleSend(i)}>
-                          <MailIcon width={14} height={14} /> {sendLabel(i)}
-                        </button>
-                      )}
+                      <button
+                        className="elg-btn"
+                        style={{ width: 'auto', height: 36, padding: '0 14px' }}
+                        disabled={sendingId === i.id || (i.emailSentAt && i.paymentStatus === 'Completed')}
+                        title={i.emailSentAt ? (i.paymentStatus === 'Completed' ? 'Already paid — no reminder needed' : 'Reply to the invoice email already sent') : 'Email this invoice to the customer'}
+                        onClick={() => handleSend(i)}
+                      >
+                        <MailIcon width={14} height={14} /> {sendLabel(i)}
+                      </button>
                       <button className="elg-icon-sq" title="Download" onClick={() => handleDownload(i)}><img src="/images/download-invoice.svg"/></button>
                       <button className="elg-icon-sq" title="More" onClick={() => setOpenMenuId(openMenuId === i.id ? null : i.id)}><KebabIcon width={16} height={16} /></button>
                       {openMenuId === i.id && (

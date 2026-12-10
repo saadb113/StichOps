@@ -1,9 +1,9 @@
 import { invoicePeriodLabel } from './helpers';
 
 // The wording used until the admin saves their own default.
-export const DEFAULT_INVOICE_SUBJECT = 'Invoice ({{period}})';
+export const DEFAULT_INVOICE_SUBJECT = 'Invoice {{invoiceNo}} ({{period}})';
 export const DEFAULT_INVOICE_BODY =
-  '<div>Hey {{name}},</div><div><br></div><div>Here is your invoice attached under this email. Please pay this on time!!!</div><div><br></div><div>Thanks</div><div><br></div><div>Best Regards,</div><div>{{company}}</div>';
+  '<div>Dear {{name}},</div><div><br></div><div>I hope you are doing well. Please find attached invoice {{invoiceNo}} for {{period}}, totalling {{amount}}.</div><div><br></div><div>We would be grateful if you could arrange payment at your earliest convenience. Please do not hesitate to get in touch if you have any questions.</div><div><br></div><div>Thank you for your continued business.</div><div><br></div><div>Kind regards,</div><div>{{company}}</div>';
 
 export const INVOICE_EMAIL_PLACEHOLDERS = [
   ['{{name}}', "customer's contact name"],

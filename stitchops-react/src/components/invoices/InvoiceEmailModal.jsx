@@ -3,7 +3,7 @@ import { useAppState } from '../../store/AppStateContext';
 import { useUi } from '../../store/UiContext';
 import { CloseIcon } from '../icons/Icon';
 import {
-  DEFAULT_INVOICE_SUBJECT, DEFAULT_INVOICE_BODY, INVOICE_EMAIL_PLACEHOLDERS, resolveInvoiceEmail
+  DEFAULT_INVOICE_SUBJECT, DEFAULT_INVOICE_BODY, INVOICE_EMAIL_PLACEHOLDERS
 } from '../../lib/invoiceEmail';
 
 // Edits the wording of the invoice email.
@@ -16,9 +16,13 @@ export default function InvoiceEmailModal({ invoice, customer, orders }) {
   const { closeModal, toast } = useUi();
   const editorRef = useRef(null);
 
-  const initial = invoice
-    ? resolveInvoiceEmail({ invoice, customer, company, orders })
-    : { subject: company?.invoiceEmailSubject || DEFAULT_INVOICE_SUBJECT, html: company?.invoiceEmailBody || DEFAULT_INVOICE_BODY };
+  // Both editors show the template with its {{placeholders}}; they are filled
+  // in with the customer's real details when the email is sent. A per-invoice
+  // email starts from this invoice's own wording, else the default.
+  const initial = {
+    subject: (invoice && invoice.emailSubject) || company?.invoiceEmailSubject || DEFAULT_INVOICE_SUBJECT,
+    html: (invoice && invoice.emailBody) || company?.invoiceEmailBody || DEFAULT_INVOICE_BODY
+  };
   const [subject, setSubject] = useState(initial.subject);
   const [busy, setBusy] = useState(false);
   const alreadySent = Boolean(invoice?.emailSentAt);
@@ -68,9 +72,9 @@ export default function InvoiceEmailModal({ invoice, customer, orders }) {
             This invoice was already emailed. Changes only apply to anything sent from now on — reminders reply in the original thread.
           </p>
         )}
-        {!invoice && (
+        {(
           <p style={{ fontSize: 13, color: 'var(--elg-ink-3)', margin: '0 0 14px', lineHeight: 1.6 }}>
-            Used for every client's invoice email. These are filled in for each customer when it is sent:{' '}
+            {invoice ? "Only for this invoice's email." : "Used for every client's invoice email."} These are filled in with the customer's details when it is sent:{' '}
             {INVOICE_EMAIL_PLACEHOLDERS.map(([k, d]) => <span key={k} title={d} style={{ marginRight: 8 }}><code>{k}</code></span>)}
           </p>
         )}

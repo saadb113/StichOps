@@ -560,15 +560,15 @@ export function AppStateProvider({ children }) {
   // Not loaded into global state like company/bankAccounts — it includes a
   // write-only password, so it's only ever fetched by the settings page
   // itself, on demand.
-  async function getSmtpSettings() {
-    return api.get('/company/smtp');
+  async function getSmtpSettings(kind) {
+    return api.get(`/company/smtp/${kind}`);
   }
-  async function updateSmtpSettings(data) {
-    return api.patch('/company/smtp', data);
+  async function updateSmtpSettings(kind, data) {
+    return api.patch(`/company/smtp/${kind}`, data);
   }
-  async function verifySmtp() { return api.post('/company/smtp/verify'); }
-  async function sendSmtpTest(to) {
-    return api.post('/company/smtp/test', { to });
+  async function verifySmtp(kind) { return api.post(`/company/smtp/${kind}/verify`); }
+  async function sendSmtpTest(kind, to) {
+    return api.post(`/company/smtp/${kind}/test`, { to });
   }
 
   // ---------- bank accounts ----------
@@ -627,6 +627,11 @@ export function AppStateProvider({ children }) {
       return { ok: false, error: e.message };
     }
   }
+  // ---------- signed-in devices ----------
+  const listSessions = () => api.get('/auth/sessions');
+  const revokeSession = (id) => api.delete(`/auth/sessions/${id}`);
+  const revokeOtherSessions = () => api.post('/auth/sessions/revoke-others');
+
   async function cancelLoginRequest(token) {
     try { await api.post(`/auth/login-request/${encodeURIComponent(token)}/cancel`); } catch { /* ignore */ }
   }
@@ -717,7 +722,15 @@ export function AppStateProvider({ children }) {
     } catch (e) {
       return { ok: false, error: e.message };
     }
-    return { ok: true, adminRecovery: Boolean(result && result.adminRecovery), emailSent: Boolean(result && result.emailSent) };
+    return { ok: true, adminRecovery: Boolean(result && result.adminRecovery), codeSent: Boolean(result && result.codeSent) };
+  }
+  async function submitResetWithCode(email, code, password) {
+    try {
+      await api.post('/auth/reset-password-code', { email, code, password });
+    } catch (e) {
+      return { ok: false, error: e.message };
+    }
+    return { ok: true };
   }
   async function submitResetPassword(token, password) {
     try {
@@ -766,7 +779,7 @@ export function AppStateProvider({ children }) {
     markNotificationRead, markAllNotificationsRead, newCustomerCount, markNewCustomersSeen,
     exportSystemData, exportAllSystemData, importSystemData, previewImport, importAllSystemData,
     attemptLogin, logout, submitNewPassword, markWelcomed, submitForgotPassword, submitAdminRecovery, submitResetPassword, changePassword,
-    approveLoginRequest, denyLoginRequest, cancelLoginRequest, checkLoginApproval, completeApprovedLogin
+    approveLoginRequest, denyLoginRequest, cancelLoginRequest, checkLoginApproval, listSessions, revokeSession, revokeOtherSessions, submitResetWithCode, completeApprovedLogin
   };
 
   return <AppStateContext.Provider value={value}>{children}</AppStateContext.Provider>;

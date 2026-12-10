@@ -5,10 +5,10 @@ const asyncHandler = require('../lib/asyncHandler');
 const { requireAuth, requireAdmin } = require('../middleware/auth');
 const { validateBody } = require('../middleware/validate');
 const { hashPassword, comparePassword } = require('../lib/password');
-const { COOKIE_NAME, signToken, cookieOptions } = require('../lib/jwt');
+const { COOKIE_NAME, signToken, verifyToken, cookieOptions } = require('../lib/jwt');
 const { serializeUser, serializeEmployee } = require('../lib/serialize');
 const { employeeInclude } = require('../lib/includes');
-const { loginSchema, changePasswordSchema, forgotPasswordSchema, adminRecoverySchema, resetPasswordSchema } = require('../schemas/auth');
+const { loginSchema, changePasswordSchema, forgotPasswordSchema, adminRecoverySchema, resetPasswordSchema, resetWithCodeSchema } = require('../schemas/auth');
 const { broadcastNotification, broadcastSessionInvalidated, hasClientsForUser } = require('../lib/sse');
 const {
   createLoginRequest,
@@ -21,8 +21,12 @@ const {
   clearLoginRequestsForUser
 } = require('../lib/loginApproval');
 const mailer = require('../lib/mailer');
+const { startSession, upgradeLegacySession, publicSession } = require('../lib/sessions');
 
 const RESET_TOKEN_TTL_MS = 60 * 60 * 1000; // 1 hour
+const RESET_CODE_TTL_MS = 10 * 60 * 1000; // emailed code: 10 minutes
+const RESET_CODE_MAX_ATTEMPTS = 5;
+const codeHash = (userId, code) => hashToken(`${userId}:${code}`);
 function hashToken(token) {
   return crypto.createHash('sha256').update(token).digest('hex');
 }
@@ -55,17 +59,31 @@ router.post('/login', validateBody(loginSchema), asyncHandler(async (req, res) =
       device: pending.device
     });
   }
-  const token = signToken({ sub: user.id, role: user.role, sessionVersion: user.sessionVersion }, remember);
+  const sid = await startSession(user, req, remember);
+  const token = signToken({ sub: user.id, role: user.role, sessionVersion: user.sessionVersion, sid }, remember);
   res.cookie(COOKIE_NAME, token, cookieOptions(remember));
   res.json({ user: serializeUser(user), employee: await loadEmployeeFor(user) });
 }));
 
-router.post('/logout', (req, res) => {
+router.post('/logout', asyncHandler(async (req, res) => {
+  // Drop this device's session row too, so it disappears from the devices list.
+  try {
+    const payload = verifyToken(req.cookies[COOKIE_NAME]);
+    if (payload.sid) await prisma.userSession.deleteMany({ where: { id: payload.sid } });
+  } catch { /* no/expired cookie — nothing to remove */ }
   res.clearCookie(COOKIE_NAME, { httpOnly: true, sameSite: 'lax', secure: process.env.COOKIE_SECURE === 'true', path: '/' });
   res.json({ ok: true });
-});
+}));
 
 router.get('/me', requireAuth, asyncHandler(async (req, res) => {
+  // A login from before devices were tracked has no session yet: give it one
+  // (and a fresh cookie) so it shows up in the devices list.
+  const payload = req.tokenPayload || {};
+  if (!payload.sid) {
+    const remember = (payload.exp - payload.iat) > 2 * 24 * 3600;
+    const sid = await upgradeLegacySession(req.user, req, remember);
+    res.cookie(COOKIE_NAME, signToken({ sub: req.user.id, role: req.user.role, sessionVersion: req.user.sessionVersion, sid }, remember), cookieOptions(remember));
+  }
   res.json({ user: serializeUser(req.user), employee: await loadEmployeeFor(req.user) });
 }));
 
@@ -86,6 +104,24 @@ router.post('/login-requests/:id/deny', requireAuth, requireAdmin, (req, res) =>
   res.json({ ok: true });
 });
 
+// Signed-in devices of this admin, and remote sign-out.
+router.get('/sessions', requireAuth, requireAdmin, asyncHandler(async (req, res) => {
+  const sessions = await prisma.userSession.findMany({ where: { userId: req.user.id }, orderBy: { lastSeenAt: 'desc' } });
+  res.json(sessions.map((s) => publicSession(s, (req.tokenPayload || {}).sid)));
+}));
+
+router.delete('/sessions/:id', requireAuth, requireAdmin, asyncHandler(async (req, res) => {
+  const { count } = await prisma.userSession.deleteMany({ where: { id: String(req.params.id), userId: req.user.id } });
+  if (!count) return res.status(404).json({ error: 'That device is no longer signed in.' });
+  res.json({ ok: true });
+}));
+
+router.post('/sessions/revoke-others', requireAuth, requireAdmin, asyncHandler(async (req, res) => {
+  const keep = (req.tokenPayload || {}).sid;
+  const { count } = await prisma.userSession.deleteMany({ where: { userId: req.user.id, ...(keep ? { id: { not: keep } } : {}) } });
+  res.json({ ok: true, count });
+}));
+
 // Public: the new device polls this while it waits, then exchanges the
 // one-time token for a real session after an existing device approves it.
 router.get('/login-request/:token', (req, res) => {
@@ -103,7 +139,8 @@ router.post('/login-request/:token/complete', asyncHandler(async (req, res) => {
   if (!request) return res.status(400).json({ error: 'This sign-in request was not approved or has expired.' });
   const user = await prisma.user.findUnique({ where: { id: request.userId } });
   if (!user) return res.status(401).json({ error: 'Not authenticated.' });
-  const token = signToken({ sub: user.id, role: user.role, sessionVersion: user.sessionVersion }, request.remember);
+  const sid = await startSession(user, req, request.remember);
+  const token = signToken({ sub: user.id, role: user.role, sessionVersion: user.sessionVersion, sid }, request.remember);
   res.cookie(COOKIE_NAME, token, cookieOptions(request.remember));
   res.json({ user: serializeUser(user), employee: await loadEmployeeFor(user) });
 }));
@@ -130,6 +167,7 @@ router.post('/change-password', requireAuth, validateBody(changePasswordSchema),
   }
   res.clearCookie(COOKIE_NAME, { httpOnly: true, sameSite: 'lax', secure: process.env.COOKIE_SECURE === 'true', path: '/' });
   clearLoginRequestsForUser(user.id);
+  await prisma.userSession.deleteMany({ where: { userId: user.id } });
   broadcastSessionInvalidated(user.id);
   res.json({ ok: true, loggedOut: true });
 }));
@@ -152,18 +190,24 @@ router.post('/forgot-password', validateBody(forgotPasswordSchema), asyncHandler
     if (!(await mailer.isConfigured())) {
       return res.json({ ok: true, adminRecovery: true });
     }
-    const token = crypto.randomBytes(32).toString('hex');
+    // A 6-digit code is emailed (10 minutes, 5 tries) — typed on the next
+    // screen together with the new password.
+    const recent = await prisma.passwordResetToken.findFirst({ where: { userId: user.id }, orderBy: { createdAt: 'desc' } });
+    if (recent && Date.now() - recent.createdAt.getTime() < 60 * 1000) {
+      return res.status(429).json({ error: 'A code was just sent — wait a minute before asking for another.' });
+    }
+    const code = String(crypto.randomInt(100000, 1000000));
+    await prisma.passwordResetToken.deleteMany({ where: { userId: user.id, usedAt: null } });
     await prisma.passwordResetToken.create({
-      data: { userId: user.id, tokenHash: hashToken(token), expiresAt: new Date(Date.now() + RESET_TOKEN_TTL_MS) }
+      data: { userId: user.id, tokenHash: codeHash(user.id, code), expiresAt: new Date(Date.now() + RESET_CODE_TTL_MS) }
     });
-    const resetUrl = `${process.env.CLIENT_ORIGIN || 'http://localhost:5173'}/reset-password?token=${token}`;
     await mailer.sendMail({
       to: user.email,
-      subject: 'Reset your ElegantsDesign admin password',
-      text: `Reset your password: ${resetUrl}\n\nThis link expires in 1 hour. If you didn't request this, ignore this email.`,
-      html: `<p>Click below to reset your ElegantsDesign admin password:</p><p><a href="${resetUrl}">${resetUrl}</a></p><p>This link expires in 1 hour. If you didn't request this, ignore this email.</p>`
+      subject: `${code} is your ElegantsDesign password reset code`,
+      text: `Your password reset code is ${code}\n\nIt expires in 10 minutes. If you didn't request this, ignore this email.`,
+      html: `<p>Your ElegantsDesign password reset code is:</p><p style="font-size:28px;letter-spacing:6px;font-weight:700">${code}</p><p>It expires in 10 minutes. If you didn't request this, ignore this email.</p>`
     });
-    return res.json({ ok: true, emailSent: true });
+    return res.json({ ok: true, codeSent: true });
   }
 
   const existing = await prisma.passwordResetRequest.findFirst({ where: { email } });
@@ -210,6 +254,7 @@ router.post('/admin-recovery', validateBody(adminRecoverySchema), asyncHandler(a
     data: { passwordHash, mustChangePassword: false, sessionVersion: { increment: 1 } }
   });
   clearLoginRequestsForUser(user.id);
+  await prisma.userSession.deleteMany({ where: { userId: user.id } });
   broadcastSessionInvalidated(user.id);
   res.json({ ok: true });
 }));
@@ -233,8 +278,34 @@ router.post('/reset-password', validateBody(resetPasswordSchema), asyncHandler(a
   });
   if (updatedUser.role === 'ADMIN') {
     clearLoginRequestsForUser(updatedUser.id);
+    await prisma.userSession.deleteMany({ where: { userId: updatedUser.id } });
     broadcastSessionInvalidated(updatedUser.id);
   }
+  res.json({ ok: true });
+}));
+
+// Checks the emailed 6-digit code and sets the new password.
+router.post('/reset-password-code', validateBody(resetWithCodeSchema), asyncHandler(async (req, res) => {
+  const { email, code, password } = req.body;
+  const bad = () => res.status(400).json({ error: 'That code is incorrect or has expired — request a new one.' });
+  const user = await prisma.user.findFirst({ where: { email: email.trim().toLowerCase(), role: 'ADMIN' } });
+  if (!user) return bad();
+  const record = await prisma.passwordResetToken.findFirst({ where: { userId: user.id, usedAt: null }, orderBy: { createdAt: 'desc' } });
+  if (!record || record.expiresAt < new Date() || record.attempts >= RESET_CODE_MAX_ATTEMPTS) return bad();
+  const a = Buffer.from(record.tokenHash);
+  const b = Buffer.from(codeHash(user.id, code));
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    await prisma.passwordResetToken.update({ where: { id: record.id }, data: { attempts: { increment: 1 } } });
+    return bad();
+  }
+  const passwordHash = await hashPassword(password);
+  await prisma.$transaction([
+    prisma.user.update({ where: { id: user.id }, data: { passwordHash, mustChangePassword: false, sessionVersion: { increment: 1 } } }),
+    prisma.passwordResetToken.update({ where: { id: record.id }, data: { usedAt: new Date() } }),
+    prisma.userSession.deleteMany({ where: { userId: user.id } })
+  ]);
+  clearLoginRequestsForUser(user.id);
+  broadcastSessionInvalidated(user.id);
   res.json({ ok: true });
 }));
 

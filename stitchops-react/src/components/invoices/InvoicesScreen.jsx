@@ -229,6 +229,9 @@ export default function InvoicesScreen() {
           </button>
           <ExportButton kind="invoices" filters={{ from, to, search, currency, status, dueToday: dueToday ? '1' : '' }} />
         </div>
+        <button className="elg-mobile-filter-btn" title="Default invoice email" onClick={() => openModal(<InvoiceEmailModal />, { variant: 'elegant' })}>
+          <MailIcon />
+        </button>
         <button
           className="elg-mobile-filter-btn"
           title="Filter"

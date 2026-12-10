@@ -41,18 +41,32 @@ router.delete('/logo', requireAuth, requireAdmin, asyncHandler(async (req, res) 
 
 // Admin-only — unlike GET /company (readable by any authenticated user for
 // defaultCurrency), SMTP host/username are internal infra details with no
-// reason to reach a non-admin's screen, and smtpPass never leaves the
+// reason to reach a non-admin's screen, and the password never leaves the
 // server at all (passSet tells the UI whether one is already saved).
-function serializeSmtp(company) {
+//
+// Two mailboxes share the same routes, picked by :kind — 'admin' (system
+// mail, columns smtp*) and 'client' (invoice emails, columns clientSmtp*).
+const COLUMNS = {
+  admin: { host: 'smtpHost', port: 'smtpPort', user: 'smtpUser', pass: 'smtpPass', from: 'smtpFrom', status: 'smtpStatus', checkedAt: 'smtpCheckedAt', error: 'smtpError' },
+  client: { host: 'clientSmtpHost', port: 'clientSmtpPort', user: 'clientSmtpUser', pass: 'clientSmtpPass', from: 'clientSmtpFrom', status: 'clientSmtpStatus', checkedAt: 'clientSmtpCheckedAt', error: 'clientSmtpError' }
+};
+function kindOf(req, res) {
+  const kind = req.params.kind;
+  if (!COLUMNS[kind]) { res.status(404).json({ error: 'Unknown mailbox.' }); return null; }
+  return kind;
+}
+
+function serializeSmtp(company, kind) {
+  const c = COLUMNS[kind];
   return {
-    smtpHost: company.smtpHost || '',
-    smtpPort: company.smtpPort || null,
-    smtpUser: company.smtpUser || '',
-    smtpFrom: company.smtpFrom || '',
-    passSet: Boolean(company.smtpPass),
-    status: company.smtpStatus || 'unchecked',
-    checkedAt: company.smtpCheckedAt ? company.smtpCheckedAt.toISOString() : null,
-    error: company.smtpError || null
+    smtpHost: company[c.host] || '',
+    smtpPort: company[c.port] || null,
+    smtpUser: company[c.user] || '',
+    smtpFrom: company[c.from] || '',
+    passSet: Boolean(company[c.pass]),
+    status: company[c.status] || 'unchecked',
+    checkedAt: company[c.checkedAt] ? company[c.checkedAt].toISOString() : null,
+    error: company[c.error] || null
   };
 }
 
@@ -69,66 +83,74 @@ function friendlySmtpError(e) {
 
 // Logs in to the SMTP server (no email is sent) and stores the outcome so
 // the settings card can show Connected / Not connected.
-async function checkSmtpConnection() {
-  const settings = await mailer.getSettings();
+async function checkSmtpConnection(kind) {
+  const c = COLUMNS[kind];
+  const settings = await mailer.getSettings(kind);
   let data;
   if (!settings) {
-    data = { smtpStatus: 'unchecked', smtpCheckedAt: null, smtpError: null };
+    data = { [c.status]: 'unchecked', [c.checkedAt]: null, [c.error]: null };
   } else {
     try {
       await mailer.verifySettings(settings);
-      data = { smtpStatus: 'connected', smtpCheckedAt: new Date(), smtpError: null };
+      data = { [c.status]: 'connected', [c.checkedAt]: new Date(), [c.error]: null };
     } catch (e) {
-      data = { smtpStatus: 'failed', smtpCheckedAt: new Date(), smtpError: friendlySmtpError(e) };
+      data = { [c.status]: 'failed', [c.checkedAt]: new Date(), [c.error]: friendlySmtpError(e) };
     }
   }
   return prisma.company.update({ where: { id: 1 }, data });
 }
 
-router.get('/smtp', requireAuth, requireAdmin, asyncHandler(async (req, res) => {
+router.get('/smtp/:kind', requireAuth, requireAdmin, asyncHandler(async (req, res) => {
+  const kind = kindOf(req, res); if (!kind) return;
   const company = await prisma.company.findUnique({ where: { id: 1 } });
-  res.json(serializeSmtp(company));
+  res.json(serializeSmtp(company, kind));
 }));
 
-router.patch('/smtp', requireAuth, requireAdmin, validateBody(smtpSettingsSchema), asyncHandler(async (req, res) => {
+router.patch('/smtp/:kind', requireAuth, requireAdmin, validateBody(smtpSettingsSchema), asyncHandler(async (req, res) => {
+  const kind = kindOf(req, res); if (!kind) return;
+  const c = COLUMNS[kind];
   const data = {};
-  if (req.body.smtpHost !== undefined) data.smtpHost = req.body.smtpHost || null;
-  if (req.body.smtpPort !== undefined) data.smtpPort = req.body.smtpPort;
-  if (req.body.smtpUser !== undefined) data.smtpUser = req.body.smtpUser || null;
-  if (req.body.smtpFrom !== undefined) data.smtpFrom = req.body.smtpFrom || null;
+  if (req.body.smtpHost !== undefined) data[c.host] = req.body.smtpHost || null;
+  if (req.body.smtpPort !== undefined) data[c.port] = req.body.smtpPort;
+  if (req.body.smtpUser !== undefined) data[c.user] = req.body.smtpUser || null;
+  if (req.body.smtpFrom !== undefined) data[c.from] = req.body.smtpFrom || null;
   // Omitted entirely = keep the saved password; sent (even "") = replace it.
   if (Object.prototype.hasOwnProperty.call(req.body, 'smtpPass')) {
-    data.smtpPass = req.body.smtpPass || null;
+    data[c.pass] = req.body.smtpPass || null;
   }
   await prisma.company.update({ where: { id: 1 }, data });
   // Saving always re-checks, so the status never describes old settings.
-  const company = await checkSmtpConnection();
-  res.json(serializeSmtp(company));
+  const company = await checkSmtpConnection(kind);
+  res.json(serializeSmtp(company, kind));
 }));
 
-router.post('/smtp/verify', requireAuth, requireAdmin, asyncHandler(async (req, res) => {
-  const company = await checkSmtpConnection();
-  res.json(serializeSmtp(company));
+router.post('/smtp/:kind/verify', requireAuth, requireAdmin, asyncHandler(async (req, res) => {
+  const kind = kindOf(req, res); if (!kind) return;
+  const company = await checkSmtpConnection(kind);
+  res.json(serializeSmtp(company, kind));
 }));
 
-router.post('/smtp/test', requireAuth, requireAdmin, validateBody(smtpTestSchema), asyncHandler(async (req, res) => {
-  const settings = await mailer.getSettings();
+router.post('/smtp/:kind/test', requireAuth, requireAdmin, validateBody(smtpTestSchema), asyncHandler(async (req, res) => {
+  const kind = kindOf(req, res); if (!kind) return;
+  const c = COLUMNS[kind];
+  const settings = await mailer.getSettings(kind);
   if (!settings) return res.status(400).json({ error: 'Save SMTP settings first.' });
-  const company = await checkSmtpConnection();
-  if (company.smtpStatus !== 'connected') {
-    return res.status(400).json({ error: company.smtpError, smtp: serializeSmtp(company) });
+  const company = await checkSmtpConnection(kind);
+  if (company[c.status] !== 'connected') {
+    return res.status(400).json({ error: company[c.error], smtp: serializeSmtp(company, kind) });
   }
   try {
     await mailer.sendMail({
+      kind,
       to: req.body.to,
       subject: 'ElegantsDesign test email',
       text: 'This is a test email from ElegantsDesign — your SMTP settings are working.',
       html: '<p>This is a test email from ElegantsDesign — your SMTP settings are working.</p>'
     });
   } catch (e) {
-    return res.status(400).json({ error: `Connected, but sending failed: ${friendlySmtpError(e)}`, smtp: serializeSmtp(company) });
+    return res.status(400).json({ error: `Connected, but sending failed: ${friendlySmtpError(e)}`, smtp: serializeSmtp(company, kind) });
   }
-  res.json({ ok: true, smtp: serializeSmtp(company) });
+  res.json({ ok: true, smtp: serializeSmtp(company, kind) });
 }));
 
 module.exports = router;

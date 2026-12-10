@@ -63,6 +63,16 @@ model Company {
   // Default invoice email (subject + HTML body, with {{placeholders}}).
   invoiceEmailSubject String?
   invoiceEmailBody    String?
+
+  // Second mailbox, used only for emails to clients (invoices, reminders).
+  clientSmtpHost      String?
+  clientSmtpPort      Int?
+  clientSmtpUser      String?
+  clientSmtpPass      String?
+  clientSmtpFrom      String?
+  clientSmtpStatus    String?
+  clientSmtpCheckedAt DateTime?
+  clientSmtpError     String?
 }
 
 // Which fields are meaningful depends on `country` — e.g. sortCode/iban for
@@ -169,6 +179,7 @@ model User {
   sessionVersion     Int       @default(0)
 
   resetTokens PasswordResetToken[]
+  sessions    UserSession[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -370,7 +381,24 @@ model PasswordResetToken {
   tokenHash String    @unique
   expiresAt DateTime
   usedAt    DateTime?
+  attempts  Int       @default(0)
   createdAt DateTime  @default(now())
+}
+
+// One row per signed-in device. The login cookie carries the id (`sid`); a
+// token whose session row is gone is rejected, which is how a device is
+// signed out remotely.
+model UserSession {
+  id         String   @id
+  userId     Int
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  device     String
+  ip         String   @default("")
+  remember   Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  lastSeenAt DateTime @default(now())
+
+  @@index([userId])
 }
 
 // Admin-facing activity feed — e.g. a salesperson adding a customer or

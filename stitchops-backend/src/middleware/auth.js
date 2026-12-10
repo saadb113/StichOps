@@ -1,5 +1,6 @@
 const prisma = require('../lib/prisma');
 const { COOKIE_NAME, verifyToken } = require('../lib/jwt');
+const { touchSession } = require('../lib/sessions');
 
 async function requireAuth(req, res, next) {
   try {
@@ -13,8 +14,15 @@ async function requireAuth(req, res, next) {
       return res.status(401).json({ error: 'Session expired — please log in again.' });
     }
 
-    const user = await prisma.user.findUnique({ where: { id: payload.sub } });
+    // The session row is looked up alongside the user (one round trip). A
+    // token whose session was signed out remotely no longer works.
+    const [user, session] = await Promise.all([
+      prisma.user.findUnique({ where: { id: payload.sub } }),
+      payload.sid ? prisma.userSession.findUnique({ where: { id: payload.sid } }) : null
+    ]);
     if (!user) return res.status(401).json({ error: 'Not authenticated.' });
+    if (payload.sid && !session) return res.status(401).json({ error: 'This device was signed out — please log in again.' });
+    if (payload.sid) touchSession(payload.sid);
 
     // Every password change/reset bumps the user's sessionVersion. A token
     // issued before that bump no longer matches, so all older devices are
@@ -25,6 +33,7 @@ async function requireAuth(req, res, next) {
     }
 
     req.user = user;
+    req.tokenPayload = payload;
     next();
   } catch (err) {
     next(err);

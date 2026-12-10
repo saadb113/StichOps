@@ -74,6 +74,7 @@ router.post('/:id/send', requireAuth, requireAdmin, pdfUpload.single('file'), as
 
   const html = safeHtml(body);
   const messageId = await sendMail({
+    kind: 'client',
     to, subject, html, text: stripHtml(html),
     attachments: [{ filename: req.file.originalname || (invoice.invoiceNo + '.pdf'), content: req.file.buffer, contentType: 'application/pdf' }]
   });
@@ -116,6 +117,7 @@ router.post('/:id/remind', requireAuth, requireAdmin, asyncHandler(async (req, r
   const from = esc(company?.name || 'The Elegants Design');
   const base = invoice.emailSentSubject || ('Invoice ' + invoice.invoiceNo);
   await sendMail({
+    kind: 'client',
     to,
     subject: /^re:/i.test(base) ? base : 'Re: ' + base,
     inReplyTo: invoice.emailMessageId,

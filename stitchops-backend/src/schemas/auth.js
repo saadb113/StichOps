@@ -26,4 +26,10 @@ const resetPasswordSchema = z.object({
   password: z.string().min(6, 'Password must be at least 6 characters.')
 });
 
-module.exports = { loginSchema, changePasswordSchema, forgotPasswordSchema, adminRecoverySchema, resetPasswordSchema };
+const resetWithCodeSchema = z.object({
+  email: z.string().min(1),
+  code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code from the email.'),
+  password: z.string().min(6, 'Password must be at least 6 characters.')
+});
+
+module.exports = { resetWithCodeSchema, loginSchema, changePasswordSchema, forgotPasswordSchema, adminRecoverySchema, resetPasswordSchema };

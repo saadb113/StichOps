@@ -6,6 +6,8 @@ import CompanyDetailsTab from './CompanyDetailsTab';
 import BankAccountsTab from './BankAccountsTab';
 import AssignedEmailsTab from './AssignedEmailsTab';
 import SystemDataTab from './SystemDataTab';
+import EmailSettingsTab from './EmailSettingsTab';
+import LoginsTab from './LoginsTab';
 
 
 function Details() {
@@ -34,6 +36,8 @@ const TABS = [
   { key: 'details', label: 'Company Details', icon: "./icons/compDetails.svg", activeIcon: "./icons/compDetailsFilled.svg" },
   { key: 'accounts', label: 'Bank Accounts', icon: "./icons/bankDetails.svg", activeIcon: "./icons/bankDetailsFilled.svg" },
   { key: 'emails', label: 'Assigned Emails', icon: "./icons/accDetails.svg", activeIcon: "./icons/accDetailsFilled.svg" },
+  { key: 'mailboxes', label: 'Email Settings', icon: "./icons/emailSettings.svg", activeIcon: "./icons/emailSettingsFilled.svg" },
+  { key: 'logins', label: 'Logins & Devices', icon: "./icons/logins.svg", activeIcon: "./icons/loginsFilled.svg" },
   { key: 'systemData', label: 'System Data', icon: "./icons/systemData.svg", activeIcon: "./icons/systemDataFilled.svg" }
 ];
 export default function CompanySettings() {
@@ -99,6 +103,8 @@ export default function CompanySettings() {
           {tab === 'details' && <CompanyDetailsTab />}
           {tab === 'accounts' && <BankAccountsTab />}
           {tab === 'emails' && <AssignedEmailsTab />}
+          {tab === 'mailboxes' && <EmailSettingsTab />}
+          {tab === 'logins' && <LoginsTab />}
           {tab === 'systemData' && <SystemDataTab />}
         </div>
       </div>

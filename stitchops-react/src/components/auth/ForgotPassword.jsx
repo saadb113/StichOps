@@ -3,12 +3,13 @@ import { useNavigate } from 'react-router-dom';
 import { useAppState } from '../../store/AppStateContext';
 
 export default function ForgotPassword() {
-  const { submitForgotPassword, submitAdminRecovery } = useAppState();
+  const { submitForgotPassword, submitAdminRecovery, submitResetWithCode } = useAppState();
   const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [error, setError] = useState('');
   const [sent, setSent] = useState(false);
-  const [emailSent, setEmailSent] = useState(false);
+  // Admins with email set up get a 6-digit code by email, typed here with the new password.
+  const [codeSent, setCodeSent] = useState(false);
   // Admins have no one to approve their own reset request and no email
   // delivery to send one to, so they get a recovery-code form instead —
   // the code lives in the server's own environment (ADMIN_RECOVERY_CODE).
@@ -22,13 +23,15 @@ export default function ForgotPassword() {
     if (!res.ok) { setError(res.error); return; }
     setError('');
     if (res.adminRecovery) { setAdminRecovery(true); return; }
-    if (res.emailSent) { setEmailSent(true); return; }
+    if (res.codeSent) { setCodeSent(true); return; }
     setSent(true);
   }
 
   async function handleRecover() {
     if (password.length < 6) { setError('Password must be at least 6 characters.'); return; }
-    const res = await submitAdminRecovery(email.trim().toLowerCase(), code.trim(), password);
+    const res = codeSent
+      ? await submitResetWithCode(email.trim().toLowerCase(), code.trim(), password)
+      : await submitAdminRecovery(email.trim().toLowerCase(), code.trim(), password);
     if (!res.ok) { setError(res.error); return; }
     setError('');
     setRecovered(true);
@@ -43,11 +46,38 @@ export default function ForgotPassword() {
             <div className="elg-auth-sub">Your password has been reset — log in with your new password.</div>
             <button className="elg-btn" onClick={() => navigate('/login')}>Back to Login</button>
           </>
-        ) : emailSent ? (
+        ) : codeSent ? (
           <>
-            <div className="elg-auth-title">Check Your Email</div>
-            <div className="elg-auth-sub">We've sent a password reset link to {email}. It expires in 1 hour — open it to set a new password.</div>
-            <button className="elg-btn" onClick={() => navigate('/login')}>Back to Login</button>
+            <div className="elg-auth-title">Enter the Code</div>
+            <div className="elg-auth-sub">We emailed a 6-digit code to {email}. It expires in 10 minutes.</div>
+            {error && <div className="elg-auth-error">{error}</div>}
+            <div className="elg-field">
+              <label>6-digit Code</label>
+              <input
+                value={code}
+                onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                placeholder="123456"
+              />
+            </div>
+            <div className="elg-field">
+              <label>New Password</label>
+              <input
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="At least 6 characters"
+                onKeyDown={(e) => { if (e.key === 'Enter') handleRecover(); }}
+              />
+            </div>
+            <button className="elg-btn elg-btn-primary" onClick={handleRecover}>Reset Password</button>
+            <div style={{ textAlign: 'center', marginTop: 24 }}>
+              <button type="button" className="elg-auth-link" onClick={() => { setCodeSent(false); setCode(''); setError(''); }}>Didn't get it? Send a new code</button>
+            </div>
+            <div style={{ textAlign: 'center', marginTop: 16 }}>
+              <button type="button" className="elg-auth-link" onClick={() => navigate('/login')}>Back to Login</button>
+            </div>
           </>
         ) : sent ? (
           <>

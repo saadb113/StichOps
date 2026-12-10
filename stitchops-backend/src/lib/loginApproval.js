@@ -186,6 +186,8 @@ function clearLoginRequestsForUser(userId) {
 }
 
 module.exports = {
+  deviceLabel,
+  clientIp,
   createLoginRequest,
   getLoginRequest,
   consumeLoginRequest,

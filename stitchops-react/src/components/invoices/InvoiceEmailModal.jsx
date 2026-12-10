@@ -52,7 +52,7 @@ export default function InvoiceEmailModal({ invoice, customer, orders }) {
   }
 
   return (
-    <div className="elg-modal" style={{ maxWidth: 640 }}>
+    <div className="invoiceEmailModal">
       <div className="elg-modal-head" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '18px 24px', borderBottom: '1px solid var(--elg-line)' }}>
         <div style={{ fontSize: 18, fontWeight: 700, color: 'var(--elg-ink)' }}>
           {invoice ? `Email — ${customer?.company || invoice.invoiceNo}` : 'Default Invoice Email'}
@@ -62,7 +62,7 @@ export default function InvoiceEmailModal({ invoice, customer, orders }) {
         </button>
       </div>
 
-      <div className="elg-modal-body" style={{ padding: 24 }}>
+      <div className="elg-modal-body">
         {alreadySent && (
           <p style={{ fontSize: 13, color: 'var(--elg-ink-3)', margin: '0 0 14px' }}>
             This invoice was already emailed. Changes only apply to anything sent from now on — reminders reply in the original thread.
@@ -85,7 +85,8 @@ export default function InvoiceEmailModal({ invoice, customer, orders }) {
             contentEditable
             suppressContentEditableWarning
             dangerouslySetInnerHTML={{ __html: initial.html }}
-            style={{ minHeight: 220, maxHeight: 320, overflowY: 'auto', padding: '12px 14px', border: '1px solid var(--elg-line)', borderRadius: 10, fontSize: 14, lineHeight: 1.5, outline: 'none' }}
+            className="invoiceEmailEditor"
+            style={{ overflowY: 'auto', padding: '12px 14px', border: '1px solid var(--elg-line)', borderRadius: 10, fontSize: 14, lineHeight: 1.5, outline: 'none' }}
           />
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 8, padding: 6, borderRadius: 10, background: '#F2F4FA' }}>
             {tool('↶', 'undo', null, 'Undo')}
@@ -106,7 +107,7 @@ export default function InvoiceEmailModal({ invoice, customer, orders }) {
         </div>
       </div>
 
-      <div className="elg-modal-foot" style={{ padding: '16px 24px', borderTop: '1px solid var(--elg-line)', display: 'flex', alignItems: 'center', gap: 10 }}>
+      <div className="elg-modal-foot" style={{ borderTop: '1px solid var(--elg-line)', display: 'flex', alignItems: 'center', gap: 10 }}>
         {invoice && (invoice.emailSubject || invoice.emailBody) && (
           <button className="elg-btn elg-btn-ghost" style={{ width: 'auto' }} disabled={busy} onClick={() => save({ reset: true })}>Use default</button>
         )}

@@ -5,8 +5,25 @@ const prisma = require('./prisma');
 // admin can change mailboxes without touching server env vars or
 // redeploying — env vars (SMTP_HOST etc.) are only a fallback for when
 // nothing's configured in the database yet.
-async function getSettings() {
+//
+// Two mailboxes: 'admin' (system mail such as the password-reset code) and
+// 'client' (invoices and reminders sent to customers). The client mailbox has
+// no env fallback and never falls back to the admin one — a customer must not
+// receive mail from the admin address by accident.
+async function getSettings(kind = 'admin') {
   const company = await prisma.company.findUnique({ where: { id: 1 } });
+  if (kind === 'client') {
+    if (company && company.clientSmtpHost && company.clientSmtpUser && company.clientSmtpPass) {
+      return {
+        host: company.clientSmtpHost,
+        port: company.clientSmtpPort || 465,
+        user: company.clientSmtpUser,
+        pass: company.clientSmtpPass,
+        from: company.clientSmtpFrom || company.clientSmtpUser
+      };
+    }
+    return null;
+  }
   if (company && company.smtpHost && company.smtpUser && company.smtpPass) {
     return {
       host: company.smtpHost,
@@ -28,8 +45,8 @@ async function getSettings() {
   return null;
 }
 
-async function isConfigured() {
-  return Boolean(await getSettings());
+async function isConfigured(kind = 'admin') {
+  return Boolean(await getSettings(kind));
 }
 
 function buildTransporter(settings) {
@@ -46,9 +63,9 @@ function buildTransporter(settings) {
   });
 }
 
-async function sendMail({ to, subject, html, text, attachments, inReplyTo, references }) {
-  const settings = await getSettings();
-  if (!settings) throw new Error('Email sending is not configured — set it up in Settings > System Data.');
+async function sendMail({ to, subject, html, text, attachments, inReplyTo, references, kind = 'admin' }) {
+  const settings = await getSettings(kind);
+  if (!settings) throw new Error(kind === 'client' ? 'Client email isn\'t set up — add it in Settings > Emails.' : 'Email sending is not configured — set it up in Settings > Emails.');
   const transporter = buildTransporter(settings);
   const info = await transporter.sendMail({ from: settings.from, to, subject, html, text, attachments, inReplyTo, references });
   return info.messageId;

@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAppState } from '../../store/AppStateContext';
 import { useUi } from '../../store/UiContext';
 import { paymentBadge, fmt, convertToDefault } from '../../lib/helpers';
-import { CUSTOMER_CURRENCIES } from '../../lib/constants';
+import { CUSTOMER_CURRENCIES, APP_TIME_ZONE } from '../../lib/constants';
 import { downloadInvoicePdf, buildInvoicePdfFile } from '../../lib/invoicePdf';
 import { resolveInvoiceEmail } from '../../lib/invoiceEmail';
 import InvoiceEmailModal from './InvoiceEmailModal';
@@ -17,6 +17,13 @@ import { SkeletonMetricCards, SkeletonRows, SkeletonMobileCards } from '../commo
 import Pagination from '../common/Pagination';
 import { useServerList } from '../../lib/useServerList';
 import ExportButton from '../common/ExportButton';
+
+// When an email (the invoice itself or a reminder) last went out, in app time.
+function lastSent(inv) {
+  const times = [inv.emailSentAt, inv.lastReminderAt].filter(Boolean).map((t) => new Date(t).getTime());
+  if (!times.length) return '—';
+  return new Date(Math.max(...times)).toLocaleDateString('en-CA', { timeZone: APP_TIME_ZONE });
+}
 
 function invoiceBadgeInfo(inv) {
   const pb = paymentBadge(inv);
@@ -315,6 +322,7 @@ export default function InvoicesScreen() {
                 </div>
               </div>
               <div className="elg-mobile-card-row"><CalendarIcon width={14} height={14} />{i.generatedDate}</div>
+              <div className="elg-mobile-card-row"><MailIcon width={14} height={14} />Last sent: {lastSent(i)}</div>
               <div className="elg-mobile-card-foot">
                 <span className={`elg-badge clickable ${bi.cls}`} onClick={() => handleToggle(i)} title="Click to toggle Paid/Unpaid">{bi.label}</span>
                 <span className="elg-mobile-card-price">{i.currency} {i.total.toFixed(2)}</span>
@@ -327,10 +335,10 @@ export default function InvoicesScreen() {
 
       <div className={`elg-panel elg-table-wrap ${refreshing ? 'elg-list-refreshing' : ''}`}>
         <table className="elg-table">
-          <thead><tr><th>Date</th><th>Invoice</th><th>Customer</th><th>Currency</th><th>Price</th><th>Status</th><th>Actions</th></tr></thead>
+          <thead><tr><th>Date</th><th>Invoice</th><th>Customer</th><th>Currency</th><th>Price</th><th>Status</th><th>Last Sent</th><th>Actions</th></tr></thead>
           <tbody>
-            {initialLoading ? (<SkeletonRows cols={7} />) : (<>
-            {total === 0 && <tr><td colSpan={7} className="elg-empty">No invoices match these filters.</td></tr>}
+            {initialLoading ? (<SkeletonRows cols={8} />) : (<>
+            {total === 0 && <tr><td colSpan={8} className="elg-empty">No invoices match these filters.</td></tr>}
             {pager.pageItems.map((i) => {
               const c = getCustomer(i.customerId);
               const bi = invoiceBadgeInfo(i);
@@ -344,6 +352,7 @@ export default function InvoicesScreen() {
                   <td>
                     <span className={`elg-badge clickable ${bi.cls}`} onClick={() => handleToggle(i)} title={i.paymentNote || 'Click to toggle Paid/Unpaid'}>{bi.label}</span>
                   </td>
+                  <td>{lastSent(i)}</td>
                   <td>
                     <div className="elg-row-actions">
                       {!(i.paymentStatus === 'Completed' && i.emailSentAt) && (

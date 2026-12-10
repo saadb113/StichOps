@@ -4,13 +4,15 @@ import { useAppState } from '../../store/AppStateContext';
 import { useUi } from '../../store/UiContext';
 import { paymentBadge, fmt, convertToDefault } from '../../lib/helpers';
 import { CUSTOMER_CURRENCIES } from '../../lib/constants';
-import { downloadInvoicePdf } from '../../lib/invoicePdf';
+import { downloadInvoicePdf, buildInvoicePdfFile } from '../../lib/invoicePdf';
+import { resolveInvoiceEmail } from '../../lib/invoiceEmail';
+import InvoiceEmailModal from './InvoiceEmailModal';
 import EditInvoiceOrdersModal from './EditInvoiceOrdersModal';
 import ConfirmMarkPaidModal from './ConfirmMarkPaidModal';
 import SelectBankAccountModal from '../customers/SelectBankAccountModal';
 import MobileFilterModal from '../layout/MobileFilterModal';
 import RangeDateField from '../common/RangeDateField';
-import { SearchIcon, CalendarIcon, DownloadIcon, KebabIcon, PencilIcon, FilterIcon, DocIcon, CheckIcon, WarningIcon, ClockIcon } from '../icons/Icon';
+import { SearchIcon, CalendarIcon, DownloadIcon, KebabIcon, PencilIcon, FilterIcon, DocIcon, CheckIcon, WarningIcon, ClockIcon, MailIcon, BankIcon } from '../icons/Icon';
 import { SkeletonMetricCards, SkeletonRows, SkeletonMobileCards } from '../common/Skeleton';
 import Pagination from '../common/Pagination';
 import { useServerList } from '../../lib/useServerList';
@@ -28,7 +30,7 @@ function invoiceBadgeInfo(inv) {
 }
 
 export default function InvoicesScreen() {
-  const { listVersion, company, bankAccounts, currencyRates, togglePaymentStatus, setInvoiceBankAccount } = useAppState();
+  const { listVersion, company, bankAccounts, currencyRates, togglePaymentStatus, setInvoiceBankAccount, sendInvoiceEmail, sendInvoiceReminder } = useAppState();
   const { openModal, toast } = useUi();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -40,6 +42,7 @@ export default function InvoicesScreen() {
   const [currency, setCurrency] = useState('');
   const [status, setStatus] = useState('');
   const [openMenuId, setOpenMenuId] = useState(null);
+  const [sendingId, setSendingId] = useState(null);
 
   useEffect(() => {
     function onDocClick(e) { if (!e.target.closest('.elg-row-actions')) setOpenMenuId(null); }
@@ -107,11 +110,6 @@ export default function InvoicesScreen() {
     }
   }
 
-  function paidInfo(inv) {
-    if (inv.paymentStatus !== 'Completed') return '';
-    return [inv.paidDate, inv.paymentMethod].filter(Boolean).join(' · ');
-  }
-
   function invoiceBankAccount(inv) {
     const customer = getCustomer(inv.customerId);
     return inv.bankAccountId
@@ -124,6 +122,38 @@ export default function InvoicesScreen() {
     const lineOrders = orders.filter((o) => inv.orderIds.includes(o.id));
     downloadInvoicePdf({ invoice: inv, customer, company, orders: lineOrders, bankAccount: invoiceBankAccount(inv) });
   }
+
+  // First click emails the invoice (PDF attached); after that the same button
+  // becomes "Reminder" and replies inside that first email's thread.
+  async function handleSend(inv) {
+    if (sendingId) return;
+    const customer = getCustomer(inv.customerId);
+    if (!customer?.email) { toast('This customer has no email address on file.'); return; }
+    setSendingId(inv.id);
+    try {
+      if (inv.emailSentAt) {
+        await sendInvoiceReminder(inv.id);
+        toast('Reminder sent to ' + customer.company + '.');
+      } else {
+        const lineOrders = orders.filter((o) => inv.orderIds.includes(o.id));
+        const file = await buildInvoicePdfFile({ invoice: inv, customer, company, orders: lineOrders, bankAccount: invoiceBankAccount(inv) });
+        const { subject, html } = resolveInvoiceEmail({ invoice: inv, customer, company, orders: lineOrders });
+        await sendInvoiceEmail(inv.id, file, { subject, html });
+        toast('Invoice emailed to ' + customer.company + '.');
+      }
+    } catch (e) {
+      toast(e.message);
+    } finally {
+      setSendingId(null);
+    }
+  }
+
+  function openEmailModal(inv) {
+    const lineOrders = orders.filter((o) => inv.orderIds.includes(o.id));
+    openModal(<InvoiceEmailModal invoice={inv} customer={getCustomer(inv.customerId)} orders={lineOrders} />, { variant: 'elegant' });
+  }
+
+  const sendLabel = (inv) => (sendingId === inv.id ? 'Sending…' : inv.emailSentAt ? 'Reminder' : 'Send');
 
   async function handleSelectBank(inv, bankAccountId) {
     try {
@@ -187,6 +217,9 @@ export default function InvoicesScreen() {
             <option value="">All Currencies</option>
             {CUSTOMER_CURRENCIES.map((cc) => <option key={cc} value={cc}>{cc}</option>)}
           </select>
+          <button className="elg-btn elg-btn-primary" style={{ width: 'auto', whiteSpace: 'nowrap' }} onClick={() => openModal(<InvoiceEmailModal />, { variant: 'elegant' })}>
+            <MailIcon width={16} height={16} /> Invoice Email
+          </button>
           <ExportButton kind="invoices" filters={{ from, to, search, currency, status, dueToday: dueToday ? '1' : '' }} />
         </div>
         <button
@@ -268,8 +301,14 @@ export default function InvoicesScreen() {
                       <button onClick={() => { setOpenMenuId(null); handleDownload(i); }}>
                         <img src="/images/download-invoice.svg" alt="Download" width="14" height="14" /> Download
                       </button>
+                      <button onClick={() => { setOpenMenuId(null); handleSend(i); }}>
+                        <MailIcon width={14} height={14} /> {sendLabel(i)}
+                      </button>
+                      <button onClick={() => { setOpenMenuId(null); openEmailModal(i); }}>
+                        <MailIcon width={14} height={14} /> Email
+                      </button>
                       <button onClick={() => { setOpenMenuId(null); openBankModal(i); }}>
-                        Select Bank
+                        <BankIcon width={14} height={14} /> Select Bank
                       </button>
                     </div>
                   )}
@@ -304,11 +343,14 @@ export default function InvoicesScreen() {
                   <td>{i.total.toFixed(2)}</td>
                   <td>
                     <span className={`elg-badge clickable ${bi.cls}`} onClick={() => handleToggle(i)} title={i.paymentNote || 'Click to toggle Paid/Unpaid'}>{bi.label}</span>
-                    {paidInfo(i) && <div style={{ fontSize: 11.5, color: 'var(--elg-ink-3)', marginTop: 4 }}>{paidInfo(i)}</div>}
-                    {i.paymentStatus !== 'Completed' && i.reminderCount > 0 && <div style={{ fontSize: 11.5, color: 'var(--elg-ink-3)', marginTop: 4 }}>Reminded {i.reminderCount}x</div>}
                   </td>
                   <td>
                     <div className="elg-row-actions">
+                      {!(i.paymentStatus === 'Completed' && i.emailSentAt) && (
+                        <button className="elg-btn" style={{ width: 'auto', height: 36, padding: '0 14px' }} disabled={sendingId === i.id} onClick={() => handleSend(i)}>
+                          <MailIcon width={14} height={14} /> {sendLabel(i)}
+                        </button>
+                      )}
                       <button className="elg-icon-sq" title="Download" onClick={() => handleDownload(i)}><img src="/images/download-invoice.svg"/></button>
                       <button className="elg-icon-sq" title="More" onClick={() => setOpenMenuId(openMenuId === i.id ? null : i.id)}><KebabIcon width={16} height={16} /></button>
                       {openMenuId === i.id && (
@@ -316,8 +358,11 @@ export default function InvoicesScreen() {
                           <button onClick={() => { setOpenMenuId(null); openModal(<EditInvoiceOrdersModal invoiceId={i.id} customerId={i.customerId} />, { variant: 'elegant' }); }}>
                             <PencilIcon width={14} height={14} /> Edit
                           </button>
+                          <button onClick={() => { setOpenMenuId(null); openEmailModal(i); }}>
+                            <MailIcon width={14} height={14} /> Email
+                          </button>
                           <button onClick={() => { setOpenMenuId(null); openBankModal(i); }}>
-                            Select Bank
+                            <BankIcon width={14} height={14} /> Select Bank
                           </button>
                         </div>
                       )}

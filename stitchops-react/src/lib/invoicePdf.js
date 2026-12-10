@@ -22,12 +22,27 @@ function splitAddress(address) {
 }
 
 
-export async function downloadInvoicePdf({ invoice, customer, company, orders, bankAccount }) {
-  await renderTemplateToPdf({
+export async function downloadInvoicePdf(args) {
+  await renderInvoicePdf(args);
+}
+
+// The same PDF as a File, for attaching to the invoice email.
+export async function buildInvoicePdfFile(args) {
+  const blob = await renderInvoicePdf(args, 'blob');
+  return new File([blob], invoicePdfName(args), { type: 'application/pdf' });
+}
+
+function invoicePdfName({ invoice, orders }) {
+  return `${invoice.invoiceNo}-${invoicePeriodLabel(orders, invoice.generatedDate).replace('Month of ', '')}.pdf`;
+}
+
+async function renderInvoicePdf({ invoice, customer, company, orders, bankAccount }, output) {
+  return renderTemplateToPdf({
+    output,
     templatePath: '/pdf-templates/invoice.html',
     rootSelector: '.invoice-doc',
     singlePage: true,
-    filename: `${invoice.invoiceNo}-${invoicePeriodLabel(orders, invoice.generatedDate).replace('Month of ', '')}.pdf`,
+    filename: invoicePdfName({ invoice, orders }),
     populate: (root) => {
       const set = (field, value) => {
         const el = root.querySelector(`[data-field="${field}"]`);

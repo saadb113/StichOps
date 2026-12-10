@@ -273,7 +273,12 @@ export function AppStateProvider({ children }) {
   async function updateOrder(id, data) {
     const result = await api.patch(`/orders/${id}`, data);
     setOrders((list) => upsert(list, result.order, byDateDesc));
-    return result; // { order, wasInvoiced }
+    // The server re-totals the invoice this order is on; show that everywhere.
+    if (result.invoice) {
+      setInvoices((list) => upsert(list, result.invoice, byIdDesc));
+      refreshInvoices();
+    }
+    return result; // { order, wasInvoiced, invoice }
   }
   async function deleteOrder(id) {
     await api.delete(`/orders/${id}`);
@@ -331,6 +336,21 @@ export function AppStateProvider({ children }) {
   async function sendInvoiceReminder(id) {
     const updated = await api.post(`/invoices/${id}/remind`);
     setInvoices((list) => upsert(list, updated, byIdDesc));
+    refreshInvoices();
+    return updated;
+  }
+  // First email for an invoice (with its PDF attached), then the per-invoice
+  // wording override.
+  async function sendInvoiceEmail(id, file, { subject, html }) {
+    const updated = await api.upload(`/invoices/${id}/send`, file, { subject, html });
+    setInvoices((list) => upsert(list, updated, byIdDesc));
+    refreshInvoices();
+    return updated;
+  }
+  async function setInvoiceEmailText(id, { subject, body }) {
+    const updated = await api.patch(`/invoices/${id}/email`, { subject, body });
+    setInvoices((list) => upsert(list, updated, byIdDesc));
+    refreshInvoices();
     return updated;
   }
   async function setInvoiceBankAccount(id, bankAccountId) {
@@ -735,7 +755,7 @@ export function AppStateProvider({ children }) {
     // mutators
     addCustomer, updateCustomer, setCustomerStatus, deleteCustomer,
     addOrder, updateOrder, deleteOrder, softDeleteOrder, setOrderStatus, addComment,
-    togglePaymentStatus, sendInvoiceReminder, setInvoiceBankAccount,
+    togglePaymentStatus, sendInvoiceReminder, sendInvoiceEmail, setInvoiceEmailText, setInvoiceBankAccount,
     approveSlip, toggleCustomerEarningsPaid, togglePayslipPayment,
     addEmployee, updateEmployee, deleteEmployee, regenerateCredentials, createLogin, addCategory, renameCategory, deleteCategory, approvePasswordReset, rejectPasswordReset,
     uploadEmployeePhoto, deleteEmployeePhoto,

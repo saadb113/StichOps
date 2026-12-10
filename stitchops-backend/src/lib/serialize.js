@@ -105,7 +105,10 @@ function serializeInvoice(invoice) {
     paymentMethod: invoice.paymentMethod,
     paymentNote: invoice.paymentNote,
     lastReminderAt: invoice.lastReminderAt ? invoice.lastReminderAt.toISOString() : null,
-    reminderCount: invoice.reminderCount
+    reminderCount: invoice.reminderCount,
+    emailSubject: invoice.emailSubject || null,
+    emailBody: invoice.emailBody || null,
+    emailSentAt: invoice.emailSentAt ? invoice.emailSentAt.toISOString() : null
   };
 }
 
@@ -146,7 +149,9 @@ function serializeCompany(company) {
     email: company.email || '',
     contact: company.contact || '',
     defaultCurrency: company.defaultCurrency,
-    logo: company.logo || null
+    logo: company.logo || null,
+    invoiceEmailSubject: company.invoiceEmailSubject || null,
+    invoiceEmailBody: company.invoiceEmailBody || null
   };
 }
 

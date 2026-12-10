@@ -46,11 +46,12 @@ function buildTransporter(settings) {
   });
 }
 
-async function sendMail({ to, subject, html, text }) {
+async function sendMail({ to, subject, html, text, attachments, inReplyTo, references }) {
   const settings = await getSettings();
   if (!settings) throw new Error('Email sending is not configured — set it up in Settings > System Data.');
   const transporter = buildTransporter(settings);
-  await transporter.sendMail({ from: settings.from, to, subject, html, text });
+  const info = await transporter.sendMail({ from: settings.from, to, subject, html, text, attachments, inReplyTo, references });
+  return info.messageId;
 }
 
 // Used by the "Send Test Email" button — verifies the SMTP credentials

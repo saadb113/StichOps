@@ -20,7 +20,9 @@ async function loadTemplate(path) {
 // `singlePage`: the PDF page keeps A4 width but takes whatever height the
 // content needs — one continuous page, never split. Without it the root is
 // rasterized once and sliced at A4 page height (used by the payslip).
-export async function renderTemplateToPdf({ templatePath, rootSelector, populate, singlePage, filename }) {
+// `output: 'blob'` returns the PDF as a Blob (e.g. to attach to an email)
+// instead of saving it to the user's downloads.
+export async function renderTemplateToPdf({ templatePath, rootSelector, populate, singlePage, filename, output }) {
   const html = await loadTemplate(templatePath);
   const parsed = new DOMParser().parseFromString(html, 'text/html');
   const styleText = [...parsed.querySelectorAll('style')].map((s) => s.textContent).join('\n');
@@ -69,6 +71,7 @@ export async function renderTemplateToPdf({ templatePath, rootSelector, populate
       const fullHeight = (pageCanvas.height * pageWidth) / pageCanvas.width;
       const single = new jsPDF({ unit: 'pt', format: [pageWidth, fullHeight] });
       single.addImage(pageCanvas.toDataURL('image/png'), 'PNG', 0, 0, pageWidth, fullHeight);
+      if (output === 'blob') return single.output('blob');
       single.save(filename);
       return;
     }
@@ -90,6 +93,7 @@ export async function renderTemplateToPdf({ templatePath, rootSelector, populate
       page += 1;
     }
 
+    if (output === 'blob') return pdf.output('blob');
     pdf.save(filename);
   } finally {
     document.body.removeChild(container);

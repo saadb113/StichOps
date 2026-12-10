@@ -59,6 +59,10 @@ model Company {
   smtpStatus    String?
   smtpCheckedAt DateTime?
   smtpError     String?
+
+  // Default invoice email (subject + HTML body, with {{placeholders}}).
+  invoiceEmailSubject String?
+  invoiceEmailBody    String?
 }
 
 // Which fields are meaningful depends on `country` — e.g. sortCode/iban for
@@ -299,6 +303,14 @@ model Invoice {
   // Manual payment reminders emailed to the customer (routes/invoices.js).
   lastReminderAt DateTime?
   reminderCount  Int       @default(0)
+
+  // Per-invoice email override (null = use the company default), and the
+  // first email actually sent: its Message-ID is what reminders reply to.
+  emailSubject     String?
+  emailBody        String?
+  emailSentSubject String?
+  emailMessageId   String?
+  emailSentAt      DateTime?
 
   orders Order[]
 

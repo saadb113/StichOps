@@ -7,6 +7,7 @@ const prisma = require('./prisma');
 const { orderInclude, invoiceInclude, customerInclude } = require('./includes');
 const { serializeOrder, serializeInvoice, serializeCustomer } = require('./serialize');
 const { parseDateOnly, toDateOnlyString, today } = require('./date');
+const { salespersonOrderWhere } = require('./orderVisibility');
 
 const DAY_MS = 86400000;
 const MAX_PAGE_SIZE = 100;
@@ -88,7 +89,7 @@ const NEEDS_ATTENTION = ['Pending', 'Rush'];
 
 async function listOrders(query, user, { all = false } = {}) {
   const { page, pageSize, skip } = paging(query, all);
-  const scope = user.role === 'SALESPERSON' ? { customer: { salespersonId: user.employeeId } } : null;
+  const scope = user.role === 'SALESPERSON' ? await salespersonOrderWhere(user.employeeId) : null;
   const ids = await searchIds('orders', query.search);
 
   // The sidebar's Orders badge counts Rush/Pending orders on its own, via

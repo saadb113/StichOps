@@ -193,7 +193,7 @@ export default function OrderFormModal({ customerId = null, order = null, allowC
     try {
       if (order) {
         const { wasInvoiced } = await updateOrder(order.id, data);
-        toast(wasInvoiced ? 'Order updated. Approved invoices are unaffected — use Regenerate if this order needs to be re-billed.' : 'Order updated.');
+        toast(wasInvoiced ? 'Order updated — its invoice now shows the new amount.' : 'Order updated.');
       } else {
         const { customer, statusChangedTo } = await addOrder(data);
         if (statusChangedTo) toast(`Order added. ${customer.company} status updated to Paid.`);

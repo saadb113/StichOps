@@ -6,6 +6,7 @@ const { orderInclude, invoiceInclude, customerInclude } = require('./includes');
 const { serializeOrder, serializeInvoice, serializeCustomer } = require('./serialize');
 const { parseDateOnly, today } = require('./date');
 const { searchIds } = require('./listQueries');
+const { salespersonOrderWhere } = require('./orderVisibility');
 
 const DAY_MS = 86400000;
 const PER_GROUP = 5;
@@ -63,7 +64,7 @@ async function globalSearch(query, user) {
   if (wants('orders')) {
     tasks.push((async () => {
       const rows = await prisma.order.findMany({
-        where: and(await idFilter('orders'), salesScope ? { customer: { salespersonId: salesScope } } : null),
+        where: and(await idFilter('orders'), salesScope ? await salespersonOrderWhere(salesScope) : null),
         orderBy: [{ date: 'desc' }, { id: 'desc' }],
         take: PER_GROUP,
         include: { ...orderInclude, customer: { select: { company: true } } }
@@ -89,7 +90,7 @@ async function employeeSearchIds(rawQuery) {
 
 // ---------- pending orders badge ----------
 async function pendingOrderCount(user) {
-  const scope = user.role === 'SALESPERSON' ? { customer: { salespersonId: user.employeeId } } : null;
+  const scope = user.role === 'SALESPERSON' ? await salespersonOrderWhere(user.employeeId) : null;
   return prisma.order.count({ where: and(scope, { status: { in: ['Pending', 'Rush'] } }) });
 }
 

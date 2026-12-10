@@ -10,6 +10,8 @@ const { parseDateOnly, today } = require('../lib/date');
 const { getDefaultCurrency } = require('../lib/currency');
 const { listOrders } = require('../lib/listQueries');
 const { pendingOrderCount } = require('../lib/summaries');
+const { salespersonOrderWhere, orderVisibleToSalesperson } = require('../lib/orderVisibility');
+const { syncInvoiceTotal } = require('../lib/invoiceTotals');
 
 const router = express.Router();
 
@@ -37,7 +39,7 @@ router.get('/pending-count', requireAuth, asyncHandler(async (req, res) => {
 router.get('/', requireAuth, asyncHandler(async (req, res) => {
   // ?page=… → one page + summary counts (Orders screen); otherwise the full list.
   if (req.query.page) return res.json(await listOrders(req.query, req.user));
-  const where = req.user.role === 'SALESPERSON' ? { customer: { salespersonId: req.user.employeeId } } : {};
+  const where = req.user.role === 'SALESPERSON' ? await salespersonOrderWhere(req.user.employeeId) : {};
   const orders = await prisma.order.findMany({ where, include: orderInclude, orderBy: { date: 'desc' } });
   res.json(orders.map(serializeOrder));
 }));
@@ -109,7 +111,9 @@ router.patch('/:id', requireAuth, requireAdmin, validateBody(updateOrderSchema),
   }
 
   const updated = await prisma.order.update({ where: { id }, data, include: orderInclude });
-  res.json({ order: serializeOrder(updated), wasInvoiced: existing.invoiceId != null });
+  // An order already on an invoice: keep that invoice's total in step.
+  const invoice = existing.invoiceId != null ? await syncInvoiceTotal(existing.invoiceId) : null;
+  res.json({ order: serializeOrder(updated), wasInvoiced: existing.invoiceId != null, invoice });
 }));
 
 router.delete('/:id', requireAuth, requireAdmin, asyncHandler(async (req, res) => {
@@ -117,6 +121,7 @@ router.delete('/:id', requireAuth, requireAdmin, asyncHandler(async (req, res) =
   const existing = await prisma.order.findUnique({ where: { id } });
   if (!existing) return res.status(404).json({ error: 'Order not found.' });
   await prisma.order.delete({ where: { id } });
+  if (existing.invoiceId != null) await syncInvoiceTotal(existing.invoiceId);
   res.json({ ok: true });
 }));
 
@@ -124,7 +129,7 @@ router.post('/:id/comments', requireAuth, validateBody(commentSchema), asyncHand
   const id = Number(req.params.id);
   const order = await prisma.order.findUnique({ where: { id }, include: { customer: true } });
   if (!order) return res.status(404).json({ error: 'Order not found.' });
-  if (req.user.role === 'SALESPERSON' && order.customer.salespersonId !== req.user.employeeId) {
+  if (req.user.role === 'SALESPERSON' && !orderVisibleToSalesperson(order, req.user.employeeId)) {
     return res.status(403).json({ error: 'Not your order.' });
   }
 

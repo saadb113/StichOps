@@ -19,7 +19,9 @@ const companyUpdateSchema = z.object({
   address: z.string().trim().optional(),
   email: z.string().trim().optional(),
   contact: z.string().trim().optional(),
-  defaultCurrency: z.string().trim().min(1).optional()
+  defaultCurrency: z.string().trim().min(1).optional(),
+  invoiceEmailSubject: z.string().trim().max(300).nullable().optional(),
+  invoiceEmailBody: z.string().max(20000).nullable().optional()
 });
 
 const smtpSettingsSchema = z.object({

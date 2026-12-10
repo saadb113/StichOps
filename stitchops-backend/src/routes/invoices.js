@@ -47,8 +47,58 @@ router.patch('/:id/payment', requireAuth, requireAdmin, asyncHandler(async (req,
   res.json(serializeInvoice(updated));
 }));
 
-// Emails the customer a payment reminder. A paid invoice never gets one —
-// that is how reminders stop once someone has paid.
+
+// ---------- emailing the invoice ----------
+// The first email carries the invoice PDF (built in the browser, which owns
+// the PDF template) and the subject/body the admin approved. Its Message-ID
+// is stored so every later reminder replies to it — one thread per invoice.
+const multer = require('multer');
+const pdfUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
+
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const stripHtml = (h) => String(h).replace(/<br\s*\/?>|<\/(p|div|li)>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').trim();
+// The body is typed by an admin in the editor; keep it to formatting only.
+const safeHtml = (h) => String(h).replace(/<\s*(script|style|iframe|object|embed)[\s\S]*?<\s*\/\s*\1\s*>/gi, '').replace(/\son\w+\s*=\s*("[^"]*"|'[^']*')/gi, '');
+
+router.post('/:id/send', requireAuth, requireAdmin, pdfUpload.single('file'), asyncHandler(async (req, res) => {
+  const id = Number(req.params.id);
+  const invoice = await prisma.invoice.findUnique({ where: { id }, include: { customer: true } });
+  if (!invoice) return res.status(404).json({ error: 'Invoice not found.' });
+  if (invoice.emailMessageId) return res.status(400).json({ error: 'This invoice was already emailed — send a reminder instead.' });
+  const to = invoice.customer.email && invoice.customer.email.trim();
+  if (!to) return res.status(400).json({ error: 'This customer has no email address on file.' });
+  const subject = String(req.body.subject || '').trim();
+  const body = String(req.body.html || '').trim();
+  if (!subject || !stripHtml(body)) return res.status(400).json({ error: 'The email needs a subject and some content.' });
+  if (!req.file) return res.status(400).json({ error: 'The invoice PDF is missing.' });
+
+  const html = safeHtml(body);
+  const messageId = await sendMail({
+    to, subject, html, text: stripHtml(html),
+    attachments: [{ filename: req.file.originalname || (invoice.invoiceNo + '.pdf'), content: req.file.buffer, contentType: 'application/pdf' }]
+  });
+  const updated = await prisma.invoice.update({
+    where: { id },
+    data: { emailMessageId: messageId, emailSentSubject: subject, emailSentAt: new Date() },
+    include: invoiceInclude
+  });
+  res.json(serializeInvoice(updated));
+}));
+
+// Saves (or clears, with nulls) the email wording for this invoice only.
+router.patch('/:id/email', requireAuth, requireAdmin, asyncHandler(async (req, res) => {
+  const id = Number(req.params.id);
+  const existing = await prisma.invoice.findUnique({ where: { id } });
+  if (!existing) return res.status(404).json({ error: 'Invoice not found.' });
+  const subject = req.body.subject == null ? null : String(req.body.subject).trim().slice(0, 300) || null;
+  const body = req.body.body == null ? null : String(req.body.body).slice(0, 20000) || null;
+  const updated = await prisma.invoice.update({ where: { id }, data: { emailSubject: subject, emailBody: body }, include: invoiceInclude });
+  res.json(serializeInvoice(updated));
+}));
+
+// Reminder: a reply inside the thread of the invoice's first email (same
+// Message-ID chain, "Re:" subject). A paid invoice never gets one — that is
+// how reminders stop once someone has paid.
 router.post('/:id/remind', requireAuth, requireAdmin, asyncHandler(async (req, res) => {
   const id = Number(req.params.id);
   const invoice = await prisma.invoice.findUnique({ where: { id }, include: { customer: true } });
@@ -56,18 +106,22 @@ router.post('/:id/remind', requireAuth, requireAdmin, asyncHandler(async (req, r
   if (invoice.paymentStatus === 'Completed') {
     return res.status(400).json({ error: 'This invoice is already paid — no reminder needed.' });
   }
+  if (!invoice.emailMessageId) return res.status(400).json({ error: 'Send the invoice email first — reminders reply to it.' });
   const to = invoice.customer.email && invoice.customer.email.trim();
   if (!to) return res.status(400).json({ error: 'This customer has no email address on file.' });
 
   const company = await prisma.company.findUnique({ where: { id: 1 } });
   const amount = invoice.currency + ' ' + invoice.total.toFixed(2);
-  const name = invoice.customer.name || invoice.customer.company;
-  const from = company?.name || 'The Elegants Design';
+  const name = esc(invoice.customer.name || invoice.customer.company);
+  const from = esc(company?.name || 'The Elegants Design');
+  const base = invoice.emailSentSubject || ('Invoice ' + invoice.invoiceNo);
   await sendMail({
     to,
-    subject: 'Payment reminder — invoice ' + invoice.invoiceNo,
-    text: `Hi ${name},\n\nThis is a friendly reminder that invoice ${invoice.invoiceNo} for ${amount} is still unpaid. If you have already paid, please ignore this message and accept our thanks.\n\nKind regards,\n${from}`,
-    html: '<p>Hi ' + name + ',</p><p>This is a friendly reminder that invoice <strong>' + invoice.invoiceNo + '</strong> for <strong>' + amount + '</strong> is still unpaid. If you have already paid, please ignore this message and accept our thanks.</p><p>Kind regards,<br/>' + from + '</p>'
+    subject: /^re:/i.test(base) ? base : 'Re: ' + base,
+    inReplyTo: invoice.emailMessageId,
+    references: invoice.emailMessageId,
+    text: `Hi ${stripHtml(name)},\n\nThis is a friendly reminder that invoice ${invoice.invoiceNo} for ${amount} is still unpaid. If you have already paid, please ignore this message and accept our thanks.\n\nKind regards,\n${stripHtml(from)}`,
+    html: '<p>Hi ' + name + ',</p><p>This is a friendly reminder that invoice <strong>' + esc(invoice.invoiceNo) + '</strong> for <strong>' + esc(amount) + '</strong> is still unpaid. If you have already paid, please ignore this message and accept our thanks.</p><p>Kind regards,<br/>' + from + '</p>'
   });
   const updated = await prisma.invoice.update({
     where: { id },

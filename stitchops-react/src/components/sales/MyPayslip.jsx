@@ -1,9 +1,16 @@
 import { Fragment, useState } from 'react';
 import { useAppState } from '../../store/AppStateContext';
 import { fmt, ordersForEmployee, commissionAmt, convertToDefault } from '../../lib/helpers';
+import { karachiToday } from '../../lib/constants';
 import { SkeletonRows } from '../common/Skeleton';
 import RangeDateField from '../common/RangeDateField';
 import Pagination, { usePagination } from '../common/Pagination';
+
+// Current Earnings defaults to this month (Karachi time), not all history.
+function currentMonthRange() {
+  const today = karachiToday();
+  return { from: `${today.slice(0, 7)}-01`, to: today };
+}
 
 function EarningsIcon({ active }) {
   const c = active ? '#fff' : '#737373';
@@ -40,13 +47,17 @@ function CurrentEarningsPanel({ emp, os }) {
   const completedOs = os.filter((o) => o.status === 'Completed');
   const tableOs = isSales ? completedOs : os;
 
-  // Calendar filter for the earnings table. The Next Slip Preview below
-  // deliberately stays on unpaid completed orders only.
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
+  // Current Earnings defaults to the current month so previous months' orders
+  // don't inflate the earnings table or the Slip Preview. The range can still
+  // be changed (or cleared) with the calendar.
+  const initialRange = currentMonthRange();
+  const [from, setFrom] = useState(initialRange.from);
+  const [to, setTo] = useState(initialRange.to);
   const filteredOs = tableOs.filter((o) => (!from || o.date >= from) && (!to || o.date <= to));
 
-  const unpaidReady = completedOs.filter((o) => !isPaid(o));
+  // The Slip Preview follows the selected range and only counts completed,
+  // unpaid orders — in-progress work never enters the preview.
+  const unpaidReady = filteredOs.filter((o) => o.status === 'Completed' && !isPaid(o));
 
   let unpaidTotalCombined = 0;
   let hasUnknownRate = false;
@@ -144,7 +155,7 @@ function CurrentEarningsPanel({ emp, os }) {
 
       <div className="elg-panel">
         <div style={{ padding: '18px 0 0' }}>
-          <div className="elg-section-title" style={{ marginBottom: 14 }}>Next Slip Preview</div>
+          <div className="elg-section-title" style={{ marginBottom: 14 }}>Slip Preview</div>
         </div>
         <table className="elg-table">
           <thead><tr><th>Order</th><th style={{ textAlign: 'right' }}>Amount</th></tr></thead>

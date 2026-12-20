@@ -88,10 +88,13 @@ export default function EarningsTab({ employee: e, orders: os }) {
           {Object.entries(byCust).map(([custId, cOrders]) => {
             const cust = getCustomer(Number(custId));
             const totals = {};
+            const invoiceTotals = {};
             cOrders.forEach((o) => {
               const { amt, cc } = orderAmount(o);
               totals[cc] = (totals[cc] || 0) + amt;
+              invoiceTotals[o.currency] = (invoiceTotals[o.currency] || 0) + (Number(o.price) || 0);
             });
+            const invoiceStr = Object.entries(invoiceTotals).map(([cc, v]) => fmt(v, cc)).join(' + ');
             const converted = sumConvertedToDefault(totals, currencyRates, defaultCurrency);
             const totalStr = converted == null ? '—' : fmt(converted, defaultCurrency);
             const nativeStr = Object.entries(totals).map(([cc, v]) => fmt(v, cc)).join(' + ');
@@ -112,6 +115,7 @@ export default function EarningsTab({ employee: e, orders: os }) {
                   </button>
                 </div>
                 <div className="elg-mobile-card-row">{cOrders.length} order{cOrders.length === 1 ? '' : 's'}</div>
+                {isSales && <div className="elg-mobile-card-row">Invoice Total: {invoiceStr}</div>}
                 {isSales && <div className="elg-mobile-card-row">{nativeStr}</div>}
                 <div className="elg-mobile-card-foot">
                   <span className="elg-mobile-card-row" style={{ marginBottom: 0 }}>{isSales ? 'In ' + defaultCurrency : ''}</span>
@@ -137,27 +141,31 @@ export default function EarningsTab({ employee: e, orders: os }) {
             <tr>
               <th>Customer</th>
               <th>Orders</th>
+              {isSales && <th>Invoice Total</th>}
               <th>Total Commission</th>
-              {isSales && <th>Total Commission in {defaultCurrency}</th>}
+              {isSales && <th>Commission in {defaultCurrency}</th>}
               <th style={{minWidth : "150px"}}>Action</th>
             </tr>
           </thead>
           <tbody>
             {filteredOs.length === 0 && (
               <tr>
-                <td colSpan={isSales ? 5 : 4} className="elg-empty">No completed orders in this date range.</td>
+                <td colSpan={isSales ? 6 : 4} className="elg-empty">No completed orders in this date range.</td>
               </tr>
             )}
             {Object.entries(byCust).map(([custId, cOrders]) => {
               const cust = getCustomer(Number(custId));
               const totals = {};
+              const invoiceTotals = {};
               let allPaid = true;
               cOrders.forEach((o) => {
                 const { amt, cc } = orderAmount(o);
                 totals[cc] = (totals[cc] || 0) + amt;
+                invoiceTotals[o.currency] = (invoiceTotals[o.currency] || 0) + (Number(o.price) || 0);
                 const paid = isSales ? o.commissionPaid : o.productionPaid;
                 if (!paid) allPaid = false;
               });
+              const invoiceStr = Object.entries(invoiceTotals).map(([cc, v]) => fmt(v, cc)).join(' + ');
               const converted = sumConvertedToDefault(totals, currencyRates, defaultCurrency);
               const totalStr = converted == null ? '—' : fmt(converted, defaultCurrency);
               const nativeStr = Object.entries(totals).map(([cc, v]) => fmt(v, cc)).join(' + ');
@@ -172,6 +180,7 @@ export default function EarningsTab({ employee: e, orders: os }) {
                       </span>
                     </td>
                     <td>{cOrders.length}</td>
+                    {isSales && <td>{invoiceStr}</td>}
                     <td>{isSales ? nativeStr : totalStr}</td>
                     {isSales && <td>{totalStr}</td>}
                     <td>
@@ -191,6 +200,7 @@ export default function EarningsTab({ employee: e, orders: os }) {
                       <tr key={o.id} className={`elg-earnings-order-row ${isLast ? 'elg-earnings-order-last' : ''}`}>
                         <td style={{ paddingLeft: 34, color: 'var(--elg-ink-1)' }}>{o.name}</td>
                         <td></td>
+                        {isSales && <td style={{ color: 'var(--elg-ink-1)' }}>{fmt(o.price, o.currency)}</td>}
                         <td style={{ color: 'var(--elg-ink-1)' }}>{isSales ? fmt(amt, cc) : (orderConverted == null ? '—' : fmt(orderConverted, defaultCurrency))}</td>
                         {isSales && <td style={{ color: 'var(--elg-ink-1)' }}>{orderConverted == null ? '—' : fmt(orderConverted, defaultCurrency)}</td>}
                         <td></td>

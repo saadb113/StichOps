@@ -103,14 +103,14 @@ function CurrentEarningsPanel({ emp, os }) {
           <table className="elg-table">
             <thead>
               {isSales
-                ? <tr><th>Customer</th><th>Orders</th><th>Invoice Total</th><th>{earningLabel}</th></tr>
+                ? <tr><th>Customer</th><th>Orders</th><th>Invoice Total</th><th>Total Commission</th><th>Commission in {defaultCurrency}</th></tr>
                 : <tr><th>Order</th><th>Status</th><th>Production</th></tr>}
             </thead>
             <tbody>
-              {dataLoading && pagerItems.length === 0 && <SkeletonRows cols={isSales ? 4 : 3} rows={4} />}
+              {dataLoading && pagerItems.length === 0 && <SkeletonRows cols={isSales ? 5 : 3} rows={4} />}
               {!dataLoading && pagerItems.length === 0 && (
                 <tr>
-                  <td colSpan={isSales ? 4 : 3} className="elg-empty">
+                  <td colSpan={isSales ? 5 : 3} className="elg-empty">
                     {isSales
                       ? (from || to ? 'No completed orders in this date range.' : 'No completed orders in this view.')
                       : (from || to ? 'No orders in this date range.' : 'No orders in this view.')}
@@ -119,10 +119,11 @@ function CurrentEarningsPanel({ emp, os }) {
               )}
               {isSales ? pager.pageItems.map(([custId, cOrders]) => {
                 const cust = getCustomer(Number(custId));
-                const totals = {}; const rate = cOrders[0]?.commissionRate;
+                const totals = {}; const commTotals = {}; const rate = cOrders[0]?.commissionRate;
                 let earnTotal = 0; let earnUnknown = false;
                 cOrders.forEach((o) => {
                   totals[o.currency] = (totals[o.currency] || 0) + o.price;
+                  commTotals[o.currency] = (commTotals[o.currency] || 0) + commissionAmt(o);
                   const converted = convertToDefault(earnAmt(o), earnCcy(o), currencyRates, defaultCurrency);
                   if (converted == null) earnUnknown = true;
                   else earnTotal += converted;
@@ -132,6 +133,7 @@ function CurrentEarningsPanel({ emp, os }) {
                     <td>{cust ? cust.company : '—'}</td>
                     <td>{cOrders.length}</td>
                     <td>{Object.entries(totals).map(([cc, v]) => fmt(v, cc)).join(' + ')}</td>
+                    <td>{Object.entries(commTotals).map(([cc, v]) => fmt(v, cc)).join(' + ')}</td>
                     <td>{earnUnknown ? '—' : fmt(earnTotal, defaultCurrency)} {rate != null && <span className="elg-comm-pct">({rate}%)</span>}</td>
                   </tr>
                 );

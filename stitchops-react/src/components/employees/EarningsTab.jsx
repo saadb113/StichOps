@@ -4,12 +4,27 @@ import { useUi } from '../../store/UiContext';
 import { fmt, commissionAmt, convertToDefault, sumConvertedToDefault } from '../../lib/helpers';
 import { ChevronDownIcon } from '../icons/Icon';
 import EditSlipOrdersModal from './EditSlipOrdersModal';
+import EarningsCurrencyCards from '../common/EarningsCurrencyCards';
+import RangeDateField from '../common/RangeDateField';
+import { karachiToday } from '../../lib/constants';
+
+// Default to the current month (Karachi time), same as the salesperson's
+// Current Earnings tab, so both views open on the same date range.
+function currentMonthRange() {
+  const today = karachiToday();
+  return { from: `${today.slice(0, 7)}-01`, to: today };
+}
 
 export default function EarningsTab({ employee: e, orders: os }) {
   const { getCustomer, company, currencyRates, toggleCustomerEarningsPaid } = useAppState();
   const { openModal, toast } = useUi();
   const defaultCurrency = company?.defaultCurrency || 'PKR';
   const [expandedId, setExpandedId] = useState(null);
+  // Same date-range control and current-month default as the salesperson's
+  // Current Earnings tab; clearing it (×) shows all-time again.
+  const initialRange = currentMonthRange();
+  const [from, setFrom] = useState(initialRange.from);
+  const [to, setTo] = useState(initialRange.to);
   const isSales = e.role === 'Salesperson';
 
   if (!os.length) {
@@ -21,8 +36,16 @@ export default function EarningsTab({ employee: e, orders: os }) {
     );
   }
 
+  // RangeDateField sets `to: null` between the first and second calendar tap.
+  // Only apply the filter once both ends of the range are chosen, otherwise a
+  // half-picked range (e.g. "20 Dec – …") would hide every order before that day.
+  const hasRange = Boolean(from && to);
+  const filteredOs = hasRange
+    ? os.filter((o) => o.date >= from && o.date <= to)
+    : os;
+
   const byCust = {};
-  os.forEach((o) => {
+  filteredOs.forEach((o) => {
     if (!byCust[o.customerId]) byCust[o.customerId] = [];
     byCust[o.customerId].push(o);
   });
@@ -44,8 +67,24 @@ export default function EarningsTab({ employee: e, orders: os }) {
 
   return (
     <>
+      <div style={{
+        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+        gap: 12, flexWrap: 'wrap', marginBottom: 12
+      }}>
+        <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--elg-ink)' }}>
+          Completed orders <span style={{ fontWeight: 400, color: 'var(--elg-ink-3)' }}>({filteredOs.length})</span>
+        </div>
+        <RangeDateField
+          from={from}
+          to={to}
+          onChange={(r) => { setFrom(r.from); setTo(r.to); }}
+          align="right"
+        />
+      </div>
+      {isSales && <EarningsCurrencyCards orders={filteredOs} />}
       <div className="elg-panel employeeList">
         <div className="elg-mobile-cards">
+          {filteredOs.length === 0 && <div className="elg-empty" style={{ padding: '28px 16px' }}>No completed orders in this date range.</div>}
           {Object.entries(byCust).map(([custId, cOrders]) => {
             const cust = getCustomer(Number(custId));
             const totals = {};
@@ -104,6 +143,11 @@ export default function EarningsTab({ employee: e, orders: os }) {
             </tr>
           </thead>
           <tbody>
+            {filteredOs.length === 0 && (
+              <tr>
+                <td colSpan={isSales ? 5 : 4} className="elg-empty">No completed orders in this date range.</td>
+              </tr>
+            )}
             {Object.entries(byCust).map(([custId, cOrders]) => {
               const cust = getCustomer(Number(custId));
               const totals = {};

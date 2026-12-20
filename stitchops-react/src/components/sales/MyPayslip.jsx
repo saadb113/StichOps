@@ -5,6 +5,7 @@ import { karachiToday } from '../../lib/constants';
 import { SkeletonRows } from '../common/Skeleton';
 import RangeDateField from '../common/RangeDateField';
 import Pagination, { usePagination } from '../common/Pagination';
+import EarningsCurrencyCards from '../common/EarningsCurrencyCards';
 
 // Current Earnings defaults to this month (Karachi time), not all history.
 function currentMonthRange() {
@@ -94,6 +95,8 @@ function CurrentEarningsPanel({ emp, os }) {
           align="right"
         />
       </div>
+
+      {isSales && <EarningsCurrencyCards orders={filteredOs} loading={dataLoading && filteredOs.length === 0} />}
 
       <div className="elg-panel" style={{ marginBottom: 20 }}>
         <div className="elg-table-wrap">

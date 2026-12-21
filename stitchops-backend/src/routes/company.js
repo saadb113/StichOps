@@ -7,6 +7,7 @@ const { serializeCompany } = require('../lib/serialize');
 const { companyUpdateSchema, smtpSettingsSchema, smtpTestSchema } = require('../schemas/misc');
 const { upload, deleteUploadedFile } = require('../lib/upload');
 const mailer = require('../lib/mailer');
+const { FEATURES } = require('../lib/features');
 
 const router = express.Router();
 
@@ -52,7 +53,7 @@ const COLUMNS = {
 };
 function kindOf(req, res) {
   const kind = req.params.kind;
-  if (!COLUMNS[kind]) { res.status(404).json({ error: 'Unknown mailbox.' }); return null; }
+  if (!COLUMNS[kind] || (kind === 'client' && !FEATURES.clientEmailSettings)) { res.status(404).json({ error: 'Unknown mailbox.' }); return null; }
   return kind;
 }
 

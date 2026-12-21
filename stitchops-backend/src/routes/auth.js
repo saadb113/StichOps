@@ -21,6 +21,7 @@ const {
   clearLoginRequestsForUser
 } = require('../lib/loginApproval');
 const mailer = require('../lib/mailer');
+const { FEATURES, requireFeature } = require('../lib/features');
 const { startSession, upgradeLegacySession, publicSession } = require('../lib/sessions');
 
 const RESET_TOKEN_TTL_MS = 60 * 60 * 1000; // 1 hour
@@ -47,7 +48,7 @@ router.post('/login', validateBody(loginSchema), asyncHandler(async (req, res) =
   }
   // A new admin login needs approval if the admin already has an open tab
   // elsewhere. With no active admin tab, it logs in normally.
-  if (user.role === 'ADMIN' && hasClientsForUser(user.id)) {
+  if (FEATURES.loginApproval && user.role === 'ADMIN' && hasClientsForUser(user.id)) {
     const pending = createLoginRequest(user, req, remember);
     if (!pending) {
       return res.status(429).json({ error: 'Too many sign-in requests are waiting for approval. Try again in a few minutes.' });
@@ -105,18 +106,18 @@ router.post('/login-requests/:id/deny', requireAuth, requireAdmin, (req, res) =>
 });
 
 // Signed-in devices of this admin, and remote sign-out.
-router.get('/sessions', requireAuth, requireAdmin, asyncHandler(async (req, res) => {
+router.get('/sessions', requireFeature('loginDevices'), requireAuth, requireAdmin, asyncHandler(async (req, res) => {
   const sessions = await prisma.userSession.findMany({ where: { userId: req.user.id }, orderBy: { lastSeenAt: 'desc' } });
   res.json(sessions.map((s) => publicSession(s, (req.tokenPayload || {}).sid)));
 }));
 
-router.delete('/sessions/:id', requireAuth, requireAdmin, asyncHandler(async (req, res) => {
+router.delete('/sessions/:id', requireFeature('loginDevices'), requireAuth, requireAdmin, asyncHandler(async (req, res) => {
   const { count } = await prisma.userSession.deleteMany({ where: { id: String(req.params.id), userId: req.user.id } });
   if (!count) return res.status(404).json({ error: 'That device is no longer signed in.' });
   res.json({ ok: true });
 }));
 
-router.post('/sessions/revoke-others', requireAuth, requireAdmin, asyncHandler(async (req, res) => {
+router.post('/sessions/revoke-others', requireFeature('loginDevices'), requireAuth, requireAdmin, asyncHandler(async (req, res) => {
   const keep = (req.tokenPayload || {}).sid;
   const { count } = await prisma.userSession.deleteMany({ where: { userId: req.user.id, ...(keep ? { id: { not: keep } } : {}) } });
   res.json({ ok: true, count });

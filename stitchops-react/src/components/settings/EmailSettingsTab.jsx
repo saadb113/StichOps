@@ -1,4 +1,5 @@
 import SmtpSettingsCard from './SmtpSettingsCard';
+import { FEATURES } from '../../lib/features';
 
 // Two separate mailboxes: one for the app itself (admin), one that customers
 // see (invoices and reminders). The client one is never used as a fallback
@@ -14,12 +15,14 @@ export default function EmailSettingsTab() {
           usedFor="Admin password-reset codes"
         />
       </div>
+      {FEATURES.clientEmailSettings && (
       <SmtpSettingsCard
         kind="client"
         title="Client Email (Invoices)"
         hint="Sends invoices and payment reminders to your customers, so use the address you want them to see and reply to."
         usedFor="Invoice and reminder emails"
       />
+      )}
     </>
   );
 }

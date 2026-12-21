@@ -8,6 +8,10 @@ import { downloadInvoicePdf, buildInvoicePdfFile } from '../../lib/invoicePdf';
 import { resolveInvoiceEmail } from '../../lib/invoiceEmail';
 import InvoiceEmailModal from './InvoiceEmailModal';
 import ConfirmBulkSendModal from './ConfirmBulkSendModal';
+import { FEATURES } from '../../lib/features';
+
+// Emailing invoices (send/remind, bulk send, templates, Last Sent) is switched off for now.
+const EMAIL = FEATURES.invoiceEmail;
 import EditInvoiceOrdersModal from './EditInvoiceOrdersModal';
 import ConfirmMarkPaidModal from './ConfirmMarkPaidModal';
 import SelectBankAccountModal from '../customers/SelectBankAccountModal';
@@ -184,8 +188,14 @@ export default function InvoicesScreen() {
   const toggleAll = () => setSelected(allSelected ? new Set() : new Set(pickable.map((i) => i.id)));
   function exitSelectMode() { setSelectMode(false); setSelected(new Set()); }
 
-  function askBulkSend() {
-    const chosen = pager.pageItems.filter((i) => selected.has(i.id));
+  // Two separate bulk actions on the ticked invoices: "new" emails the invoice
+  // (PDF attached) to those never sent; "remind" replies to the ones already sent.
+  const selectedItems = pager.pageItems.filter((i) => selected.has(i.id));
+  const newCount = selectedItems.filter((i) => !i.emailSentAt).length;
+  const remindCount = selectedItems.filter((i) => i.emailSentAt).length;
+
+  function askBulkSend(mode) {
+    const chosen = selectedItems.filter((i) => (mode === 'remind' ? i.emailSentAt : !i.emailSentAt));
     const toSend = []; const counts = { first: 0, remind: 0, paid: 0, noEmail: 0 };
     for (const inv of chosen) {
       if (!getCustomer(inv.customerId)?.email) counts.noEmail += 1;
@@ -285,20 +295,28 @@ export default function InvoicesScreen() {
             <option value="">All Currencies</option>
             {CUSTOMER_CURRENCIES.map((cc) => <option key={cc} value={cc}>{cc}</option>)}
           </select>
+          {EMAIL && (
           <button className="elg-btn elg-btn-primary" style={{ width: 'auto', whiteSpace: 'nowrap' }} onClick={() => openModal(<InvoiceEmailModal />, { variant: 'elegant' })}>
             <MailIcon width={16} height={16} /> Invoice Email
           </button>
+          )}
           <ExportButton kind="invoices" filters={{ from, to, search, currency, status, dueToday: dueToday ? '1' : '' }} />
+          {EMAIL && (
           <button className={`elg-btn ${selectMode ? 'elg-btn-primary' : ''}`} style={{ width: 'auto', whiteSpace: 'nowrap' }} onClick={() => (selectMode ? exitSelectMode() : setSelectMode(true))}>
             <CheckIcon width={15} height={15} /> {selectMode ? 'Selecting' : 'Select'}
           </button>
+          )}
         </div>
+        {EMAIL && (
         <button className="elg-mobile-filter-btn" title="Select invoices" onClick={() => (selectMode ? exitSelectMode() : setSelectMode(true))} style={selectMode ? { background: 'var(--elg-primary, #3F4AA0)', color: '#fff' } : undefined}>
           <CheckIcon />
         </button>
+        )}
+        {EMAIL && (
         <button className="elg-mobile-filter-btn" title="Default invoice email" onClick={() => openModal(<InvoiceEmailModal />, { variant: 'elegant' })}>
           <MailIcon />
         </button>
+        )}
         <button
           className="elg-mobile-filter-btn"
           title="Filter"
@@ -379,12 +397,16 @@ export default function InvoicesScreen() {
                       <button onClick={() => { setOpenMenuId(null); handleDownload(i); }}>
                         <img src="/images/download-invoice.svg" alt="Download" width="14" height="14" /> Download
                       </button>
+                      {EMAIL && (
                       <button onClick={() => { setOpenMenuId(null); handleSend(i); }}>
                         <MailIcon width={14} height={14} /> {sendLabel(i)}
                       </button>
+                      )}
+                      {EMAIL && (
                       <button onClick={() => { setOpenMenuId(null); openEmailModal(i); }}>
                         <MailIcon width={14} height={14} /> Email
                       </button>
+                      )}
                       <button onClick={() => { setOpenMenuId(null); openBankModal(i); }}>
                         <BankIcon width={14} height={14} /> Select Bank
                       </button>
@@ -393,7 +415,7 @@ export default function InvoicesScreen() {
                 </div>
               </div>
               <div className="elg-mobile-card-row"><CalendarIcon width={14} height={14} />{formatDate(i.generatedDate)}</div>
-              <div className="elg-mobile-card-row"><MailIcon width={14} height={14} />Last sent: {lastSent(i)}</div>
+              {EMAIL && <div className="elg-mobile-card-row"><MailIcon width={14} height={14} />Last sent: {lastSent(i)}</div>}
               <div className="elg-mobile-card-foot">
                 <span className={`elg-badge clickable ${bi.cls}`} onClick={() => handleToggle(i)} title="Click to toggle Paid/Unpaid">{bi.label}</span>
                 <span className="elg-mobile-card-price">{i.currency} {i.total.toFixed(2)}</span>
@@ -406,10 +428,10 @@ export default function InvoicesScreen() {
 
       <div className={`elg-panel elg-table-wrap ${refreshing ? 'elg-list-refreshing' : ''}`}>
         <table className="elg-table">
-          <thead><tr>{selectMode && <th style={{ width: 36 }}><input type="checkbox" className="elg-select-box" checked={allSelected} onChange={toggleAll} aria-label="Select all on this page" /></th>}<th>Date</th><th>Invoice</th><th>Customer</th><th>Currency</th><th>Price</th><th>Status</th><th>Last Sent</th><th>Actions</th></tr></thead>
+          <thead><tr>{selectMode && <th style={{ width: 36 }}><input type="checkbox" className="elg-select-box" checked={allSelected} onChange={toggleAll} aria-label="Select all on this page" /></th>}<th>Date</th><th>Invoice</th><th>Customer</th><th>Currency</th><th>Price</th><th>Status</th>{EMAIL && <th>Last Sent</th>}<th>Actions</th></tr></thead>
           <tbody>
-            {initialLoading ? (<SkeletonRows cols={selectMode ? 9 : 8} />) : (<>
-            {total === 0 && <tr><td colSpan={selectMode ? 9 : 8} className="elg-empty">No invoices match these filters.</td></tr>}
+            {initialLoading ? (<SkeletonRows cols={7 + (EMAIL ? 1 : 0) + (selectMode ? 1 : 0)} />) : (<>
+            {total === 0 && <tr><td colSpan={7 + (EMAIL ? 1 : 0) + (selectMode ? 1 : 0)} className="elg-empty">No invoices match these filters.</td></tr>}
             {pager.pageItems.map((i) => {
               const c = getCustomer(i.customerId);
               const bi = invoiceBadgeInfo(i);
@@ -424,9 +446,10 @@ export default function InvoicesScreen() {
                   <td>
                     <span className={`elg-badge clickable ${bi.cls}`} onClick={() => handleToggle(i)} title={i.paymentNote || 'Click to toggle Paid/Unpaid'}>{bi.label}</span>
                   </td>
-                  <td>{lastSent(i)}</td>
+                  {EMAIL && <td>{lastSent(i)}</td>}
                   <td>
                     <div className="elg-row-actions">
+                      {EMAIL && (
                       <button
                         className="elg-btn"
                         style={{ width: 'auto', height: 36, padding: '0 14px' }}
@@ -436,6 +459,7 @@ export default function InvoicesScreen() {
                       >
                         <img src="/icons/send-invoice-email-btn.svg" alt="" /> {sendLabel(i)}
                       </button>
+                      )}
                       <button className="elg-icon-sq" title="Download" onClick={() => handleDownload(i)}><img src="/images/download-invoice.svg"/></button>
                       <button className="elg-icon-sq" title="More" onClick={() => setOpenMenuId(openMenuId === i.id ? null : i.id)}><KebabIcon width={16} height={16} /></button>
                       {openMenuId === i.id && (
@@ -443,9 +467,11 @@ export default function InvoicesScreen() {
                           <button onClick={() => { setOpenMenuId(null); openModal(<EditInvoiceOrdersModal invoiceId={i.id} customerId={i.customerId} />, { variant: 'elegant' }); }}>
                             <img width="14px" height="14px" src="/images/edit.svg"/> Edit
                           </button>
+                          {EMAIL && (
                           <button onClick={() => { setOpenMenuId(null); openEmailModal(i); }}>
                             <img width="14px" height="14px" src="/icons/send-invoice-mail-btn.svg"/> Email
                           </button>
+                          )}
                           <button onClick={() => { setOpenMenuId(null); openBankModal(i); }}>
                             <img width="14px" height="14px" src="/icons/send-invoice-bank-btn.svg"/> Select Bank
                           </button>
@@ -467,8 +493,11 @@ export default function InvoicesScreen() {
           <span className="elg-bulkbar-count">{bulk ? `Sending ${bulk.done} of ${bulk.total}…` : `${selected.size} selected`}</span>
           <div className="elg-bulkbar-actions">
             <button className="elg-btn" style={{ width: 'auto' }} disabled={Boolean(bulk)} onClick={exitSelectMode}>Cancel</button>
-            <button className="elg-btn elg-btn-primary" style={{ width: 'auto' }} disabled={Boolean(bulk) || selected.size === 0} onClick={askBulkSend}>
-              <MailIcon width={15} height={15} /> Send Email{selected.size > 1 ? 's' : ''}
+            <button className="elg-btn" style={{ width: 'auto' }} disabled={Boolean(bulk) || remindCount === 0} onClick={() => askBulkSend('remind')}>
+              Send Reminders{remindCount ? ` (${remindCount})` : ''}
+            </button>
+            <button className="elg-btn elg-btn-primary" style={{ width: 'auto' }} disabled={Boolean(bulk) || newCount === 0} onClick={() => askBulkSend('new')}>
+              <MailIcon width={15} height={15} /> Send New Emails{newCount ? ` (${newCount})` : ''}
             </button>
           </div>
         </div>

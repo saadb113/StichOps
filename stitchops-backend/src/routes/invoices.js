@@ -7,6 +7,7 @@ const { invoiceInclude } = require('../lib/includes');
 const { sendMail } = require('../lib/mailer');
 const { listInvoices } = require('../lib/listQueries');
 const { parseDateOnly, today } = require('../lib/date');
+const { requireFeature } = require('../lib/features');
 
 const router = express.Router();
 
@@ -60,7 +61,7 @@ const stripHtml = (h) => String(h).replace(/<br\s*\/?>|<\/(p|div|li)>/gi, '\n').
 // The body is typed by an admin in the editor; keep it to formatting only.
 const safeHtml = (h) => String(h).replace(/<\s*(script|style|iframe|object|embed)[\s\S]*?<\s*\/\s*\1\s*>/gi, '').replace(/\son\w+\s*=\s*("[^"]*"|'[^']*')/gi, '');
 
-router.post('/:id/send', requireAuth, requireAdmin, pdfUpload.single('file'), asyncHandler(async (req, res) => {
+router.post('/:id/send', requireFeature('invoiceEmail'), requireAuth, requireAdmin, pdfUpload.single('file'), asyncHandler(async (req, res) => {
   const id = Number(req.params.id);
   const invoice = await prisma.invoice.findUnique({ where: { id }, include: { customer: true } });
   if (!invoice) return res.status(404).json({ error: 'Invoice not found.' });
@@ -87,7 +88,7 @@ router.post('/:id/send', requireAuth, requireAdmin, pdfUpload.single('file'), as
 }));
 
 // Saves (or clears, with nulls) the email wording for this invoice only.
-router.patch('/:id/email', requireAuth, requireAdmin, asyncHandler(async (req, res) => {
+router.patch('/:id/email', requireFeature('invoiceEmail'), requireAuth, requireAdmin, asyncHandler(async (req, res) => {
   const id = Number(req.params.id);
   const existing = await prisma.invoice.findUnique({ where: { id } });
   if (!existing) return res.status(404).json({ error: 'Invoice not found.' });
@@ -100,7 +101,7 @@ router.patch('/:id/email', requireAuth, requireAdmin, asyncHandler(async (req, r
 // Reminder: a reply inside the thread of the invoice's first email (same
 // Message-ID chain, "Re:" subject). A paid invoice never gets one — that is
 // how reminders stop once someone has paid.
-router.post('/:id/remind', requireAuth, requireAdmin, asyncHandler(async (req, res) => {
+router.post('/:id/remind', requireFeature('invoiceEmail'), requireAuth, requireAdmin, asyncHandler(async (req, res) => {
   const id = Number(req.params.id);
   const invoice = await prisma.invoice.findUnique({ where: { id }, include: { customer: true } });
   if (!invoice) return res.status(404).json({ error: 'Invoice not found.' });

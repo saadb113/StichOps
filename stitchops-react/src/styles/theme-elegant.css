@@ -5627,7 +5627,7 @@ html[data-saving] .elg-import-actions .elg-btn-primary {
 .elg-row-selected { background: #F4F6FD; }
 .elg-bulkbar { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 50; display: flex; align-items: center; gap: 18px; padding: 12px 16px 12px 20px; background: #fff; border: 1px solid var(--elg-line); border-radius: 14px; box-shadow: 0 10px 40px rgba(20, 20, 40, 0.18); max-width: calc(100vw - 24px); }
 .elg-bulkbar-count { font-weight: 600; color: var(--elg-ink); white-space: nowrap; }
-.elg-bulkbar-actions { display: flex; gap: 8px; }
+.elg-bulkbar-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 @media (max-width: 768px) {
   .elg-bulkbar { bottom: 84px; width: calc(100vw - 24px); justify-content: space-between; gap: 10px; padding: 10px 12px; }
 }
